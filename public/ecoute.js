@@ -56,14 +56,14 @@ async function brancher() {
 }
 const module = () => { const u = URL.createObjectURL(new Blob([MODULE], {type: 'text/javascript'})); return ctx.audioWorklet.addModule(u).finally(() => URL.revokeObjectURL(u)); };
 let retour = 0;
-async function reprendre() { // appel, veille, autre appli : le micro repart tout seul
+async function reprendre() { if (window.Natif) return; // appel, veille, autre appli : le micro repart tout seul
   if (!actif || suspendu) return; suspendu = true;
   try { await ctx.resume().catch(() => {}); if (flux?.getAudioTracks()[0]?.readyState !== 'live') await brancher(); retour = 0; garderAllume(); alerte(''); }
   catch { if (++retour < 5) setTimeout(reprendre, 1500); else { arreter(); alerte('Le micro a été coupé par le téléphone. Appuyez sur Écouter pour reprendre.'); } }
   suspendu = false;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) reprendre(); });
-setInterval(() => { if (actif && !document.hidden && (ctx?.state !== 'running' || flux?.getAudioTracks()[0]?.readyState === 'ended')) reprendre(); }, 2000);
+setInterval(() => { if (actif && !window.Natif && !document.hidden && (ctx?.state !== 'running' || flux?.getAudioTracks()[0]?.readyState === 'ended')) reprendre(); }, 2000);
 
 /* ---------- affichage par voix ---------- */
 const voixDe = v => { let n = 0; while (v !== null && meme[v] !== undefined && n++ < 9) v = meme[v]; return v; };
@@ -102,10 +102,30 @@ const offre = el('div'); offre.id = 'offre'; offre.hidden = true;
 offre.innerHTML = `<b id="offre-t">Écoute sans coupure, une couleur par voix</b><p class="petit" id="offre-p">À télécharger une seule fois : 100 Mo, de préférence en Wi-Fi. Ensuite, le son reste sur cet appareil.</p><div id="progres" hidden><i></i></div><div class="duo" id="offre-b"><button class="btn clair" id="offre-non">Écoute simple</button><button class="btn" id="offre-oui">Télécharger</button></div>`;
 $('#phrases').before(offre);
 
+/* ---------- appli Android : le moteur vocal du téléphone remplace le nôtre ---------- */
+const natif = window.Natif, MOTEURS = {APPAREIL: 'Google, sur l’appareil', LIGNE: 'Google, en ligne', MICRO: 'Google, sans couleurs'};
+if (natif) {
+  let moteur = lire('moteur', 'APPAREIL');
+  const bloc = el('div'); bloc.innerHTML = '<h1 style="margin-top:36px">Moteur d’écoute</h1><p>Essayez les trois et gardez le plus juste. Le dernier ne sépare pas les voix.</p><div class="choix" id="moteurs"></div><p class="petit" id="moteur-e" role="status"></p>';
+  $('#lexique').after(bloc);
+  const choix = () => $('#moteurs').replaceChildren(...Object.entries(MOTEURS).map(([k, t]) => { const b = el('button', 'puce', t); b.setAttribute('aria-pressed', k === moteur); if (k === moteur) b.style.cssText = 'background:var(--encre);color:#fff;font-weight:700'; b.onclick = () => { moteur = k; ecrire('moteur', k); choix(); if (actif) natif.demarrer(moteur, JSON.stringify(listeMots())); }; return b; }));
+  choix();
+  const MSG = {telecharge: 'Le téléphone télécharge le français de Google. En attendant, l’écoute passe par internet.', ligne: 'Moteur sur l’appareil indisponible : l’écoute passe par internet.', micro: 'Ce téléphone n’accepte pas le son de l’appli : écoute sans couleurs par voix.', reseau: 'Pas de connexion internet.', sansvoix: 'Les couleurs par voix ne sont pas disponibles.'};
+  window.natifMessage = d => {
+    if (d.type === 'phrase') phrase(d);
+    else if (d.type === 'etat') { if (MSG[d.e]) alerte(MSG[d.e]); if (d.e === 'pret') { $('#moteur-e').textContent = 'Utilisé en ce moment : ' + MOTEURS[d.moteur] + '.'; } }
+    else if (d.type === 'erreur') { actif = false; arreter(); $('nav [data-vue=parler]').classList.remove('direct'); alerte(d.m); }
+    else if (d.type === 'parole') window.speechSynthesis.fini?.(d.id);
+  };
+  window.natifRetour = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if ($('#v-parler').hidden) { $('nav [data-vue=parler]').click(); return true; } return false; };
+  window.demarrerNatif = () => { actif = ecoute = true; alerte(''); $('#moisson').hidden = true; etat(); $('nav [data-vue=parler]').classList.add('direct'); natif.demarrer(moteur, JSON.stringify(listeMots())); };
+}
+
 window.ecouteLocale = {
   get actif() { return actif; },
   /** Vrai si l'écoute continue prend la main sur ce clic. */
   clic(simple) {
+    if (natif) { demarrerNatif(); return true; }
     if (etape === 'non' || !window.Worker || !window.AudioWorkletNode || !navigator.mediaDevices?.getUserMedia) return false;
     if (etape === 'charge') return true;
     const partir = () => { ctx = creer(); demarrer(); };
@@ -114,8 +134,8 @@ window.ecouteLocale = {
     $('#offre-non').onclick = () => { offre.hidden = true; simple(); };
     return true;
   },
-  arreter() { if (!actif) return; actif = false; essai++; flux?.getTracks().forEach(t => t.stop()); flux = null; noeud?.disconnect(); noeud = null; ctx?.close().catch(() => {}); ctx = null; w?.postMessage({type: 'fin'}); $('nav [data-vue=parler]').classList.remove('direct'); },
-  effacer() { blocs.clear(); noms = {}; meme = {}; envoyerMots(); w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
+  arreter() { if (!actif) return; actif = false; if (natif) { natif.arreter(); $('nav [data-vue=parler]').classList.remove('direct'); setTimeout(moisson, 300); return; } essai++; flux?.getTracks().forEach(t => t.stop()); flux = null; noeud?.disconnect(); noeud = null; ctx?.close().catch(() => {}); ctx = null; w?.postMessage({type: 'fin'}); $('nav [data-vue=parler]').classList.remove('direct'); },
+  effacer() { blocs.clear(); noms = {}; meme = {}; envoyerMots(); natif?.oublier(); w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
 };
 function creer() { try { return new AudioContext({sampleRate: 16000}); } catch { return new AudioContext(); } } // créé pendant le toucher, exigé par l'iPhone
 async function demarrer() {
@@ -126,7 +146,8 @@ async function demarrer() {
   try { await brancher(); } catch (e) { arreter(); alerte(e.name === 'NotAllowedError' ? 'Le micro est bloqué. Autorisez-le dans les réglages du navigateur.' : 'Aucun micro disponible.'); }
 }
 /* ---------- mots à mieux reconnaître : la liste de l'utilisateur et les prénoms des voix ---------- */
-function envoyerMots() { const l = [...$('#lexique').value.split(/[,;\n]+/), ...Object.values(noms)].map(x => x.trim()).filter(x => x.length > 2).slice(0, 150); if (w && etape === 'pret') w.postMessage({type: 'lexique', l: [...new Set(l)]}); }
+function listeMots() { return [...new Set([...$('#lexique').value.split(/[,;\n]+/), ...Object.values(noms)].map(x => x.trim()).filter(x => x.length > 2))].slice(0, 150); }
+function envoyerMots() { const l = listeMots(); natif?.lexique(JSON.stringify(l)); if (w && etape === 'pret') w.postMessage({type: 'lexique', l}); }
 $('#lexique').value = lire('lexique', '');
 $('#lexique').oninput = () => { ecrire('lexique', $('#lexique').value); envoyerMots(); };
 

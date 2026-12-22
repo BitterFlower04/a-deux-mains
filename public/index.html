@@ -146,7 +146,7 @@ dialog::backdrop{background:rgba(8,14,34,.6)}
   <button class="btn" id="envoyer">Partager mon avis</button>
   <p class="petit" id="avis-ok" role="status"></p>
   <h2>Ce qu’il faut savoir</h2>
-  <p>Avec l’écoute continue, le son est traité sur cet appareil et n’est envoyé nulle part. Avec l’écoute simple, il peut passer par Apple ou Google. Dans les deux cas, prévenez les personnes avant d’écouter. L’application n’enregistre ni le son ni la conversation, et oublie les voix quand vous fermez la page.</p>
+  <p><span id="prive">Avec l’écoute continue, le son est traité sur cet appareil et n’est envoyé nulle part. Avec l’écoute simple, il peut passer par Apple ou Google.</span> Dans les deux cas, prévenez les personnes avant d’écouter. L’application n’enregistre ni le son ni la conversation, et oublie les voix quand vous fermez la page.</p>
   <p style="margin-top:10px">Les signes que vous filmez restent sur ce téléphone, sauf si vous les partagez. Les sous-titres font des erreurs : pour un rendez-vous médical ou juridique, faites appel à un interprète.</p>
   <p style="margin-top:10px">Vidéos du dictionnaire : Laura Jauvert, montage Édouard Lopez, <a href="https://commons.wikimedia.org/wiki/Category:Videos_of_French_Sign_Language" target="_blank" rel="noopener">Wikimedia Commons</a>, licence <a href="https://creativecommons.org/licenses/by/3.0/deed.fr" target="_blank" rel="noopener">CC BY 3.0</a>, recadrées et raccourcies.</p>
   <p style="margin-top:10px">Transcription : <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a>, modèle communautaire français, licence CC BY-SA. Distinction des voix : WeSpeaker CAM++, entraîné sur VoxCeleb (CC BY 4.0).</p>
@@ -173,6 +173,13 @@ dialog::backdrop{background:rgba(8,14,34,.6)}
 </dialog>
 
 <script>
+if(window.Natif){ // appli Android : voix et partage du téléphone
+  let u=null,n=0;const fin=()=>{const x=u;u=null;x?.onend?.()};
+  window.SpeechSynthesisUtterance=function(t){this.text=t};
+  Object.defineProperty(window,'speechSynthesis',{value:{speak(x){if(!x.text.trim())return;u=x;Natif.dire(x.text,String(++n))},cancel(){u=null;Natif.taire()},getVoices:()=>[],fini(id){if(+id===n)fin()}}});
+  Object.defineProperty(navigator,'share',{value:async d=>{if(d.files){const f=d.files[0];Natif.partagerFichier(f.name,await f.text())}else Natif.partager(d.text)}});
+  Object.defineProperty(navigator,'canShare',{value:()=>true});
+}
 const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem('adm-'+k))??d}catch{return d}};
@@ -182,6 +189,7 @@ const ecrire=(k,v)=>{try{localStorage.setItem('adm-'+k,JSON.stringify(v))}catch{
 const VIDES=new Set("le la les un une des du de d l au aux et ou où mais donc or ni car que qui quoi dont ce cet cette ces ça cela c s se son sa ses mon ma mes ton ta tes notre nos votre vos leur leurs je j tu t il elle on nous vous ils elles me m te lui y en ne n pas plus à a dans sur sous par pour avec sans si est es suis sommes êtes sont été était ai as avons avez ont eu très bien alors comme tout tous toute toutes là voilà euh ben bah hein qu oui non aussi moi toi quand même va fait".split(" "));
 const BASE={vais:"aller",vas:"aller",allez:"aller",allons:"aller",vont:"aller",veux:"vouloir",veut:"vouloir",voulez:"vouloir",voudrais:"vouloir",peux:"pouvoir",peut:"pouvoir",pouvez:"pouvoir",pourrais:"pouvoir",mange:"manger",manges:"manger",mangez:"manger",mangé:"manger",bois:"boire",boit:"boire",buvez:"boire",viens:"venir",vient:"venir",venez:"venir",fais:"faire",faites:"faire",aime:"aimer",aimes:"aimer",aimez:"aimer",travaille:"travailler",travailles:"travailler",travaillez:"travailler",comprends:"comprendre",comprend:"comprendre",comprenez:"comprendre",compris:"comprendre",sais:"savoir",sait:"savoir",savez:"savoir",dois:"devoir",doit:"devoir",devez:"devoir",prends:"prendre",prend:"prendre",prenez:"prendre",parle:"parler",parles:"parler",parlez:"parler",appelle:"appeler",appelles:"appeler",appelez:"appeler",habite:"habiter",habites:"habiter",habitez:"habiter",regarde:"regarder",regardez:"regarder",attends:"attendre",attendez:"attendre",dors:"dormir",dormi:"dormir",enfants:"enfant",amis:"ami",voisins:"voisin"};
 const nettoyer=m=>{m=m.toLowerCase().replace(/’/g,"'");if(m!=="aujourd'hui")m=m.replace(/^(?:[cdjlmnst]|qu|jusqu|lorsqu)'/,'');return m.replace(/^[-']+|[-']+$/g,'')};
+if(window.Natif)document.getElementById('prive').textContent='L’écoute utilise le moteur vocal de Google. Sur l’appareil, le son n’est pas envoyé. En ligne, il passe par Google.';
 window.motBase=m=>BASE[m]||m;const base=m=>window.motBase(m);
 const elix=m=>'https://dico.elix-lsf.fr/dictionnaire/'+encodeURIComponent(m);
 window.motUtile=m=>m.length>2&&!VIDES.has(m);const utile=m=>window.motUtile(m);
@@ -391,7 +399,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 accueil();etat();
 </script>
-<script type="module" src="ecoute.js?v=6"></script>
+<script type="module" src="ecoute.js?v=7"></script>
 <script type="module" src="dico.js?v=3"></script>
 <script type="module" src="signer.js?v=3"></script>
 </body>
