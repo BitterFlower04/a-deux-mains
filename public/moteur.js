@@ -88,7 +88,9 @@ export class Voix {
     if (this.pos < tr.debut) this.pos = tr.debut;
     const a = this.pos, t = (a + fen / 2) / 100; this.pos += pas;
     if (this.parole(tr, a, fen) < .45) { this.doute = []; return true; }
-    const e = await this.calc(tr, a, fen); this.points.push({t, v: this.classer(e, t)}); if (this.points.length > 2000) this.points.splice(0, 500); return true;
+    const d0 = performance.now(), e = await this.calc(tr, a, fen);
+    this.cout = (this.cout ?? performance.now() - d0) * .8 + (performance.now() - d0) * .2; this.o.pas = Math.min(110, Math.max(40, Math.round(this.cout / 10 / .22))); // au plus 22 % du temps de calcul
+    this.points.push({t, v: this.classer(e, t)}); if (this.points.length > 2000) this.points.splice(0, 500); return true;
   }
   classer(e, t) {
     const n = this.locs.map(l => this.cos(e, l.c)), k = n.indexOf(Math.max(...n)), s = k < 0 ? -1 : n[k];

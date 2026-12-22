@@ -1,5 +1,5 @@
 /* Travailleur d'écoute : reçoit le son, renvoie les phrases avec la voix de chaque mot. */
-import {Trames, Transcripteur, Voix, attribuer, empreinte} from './moteur.js?v=4';
+import {Trames, Transcripteur, Voix, attribuer, empreinte} from './moteur.js?v=5';
 const CACHE = 'adm-modeles-1', F = {enc: ['modeles/fr-encoder.onnx', 70092599], dec: ['modeles/fr-decoder.onnx', 617488], joi: ['modeles/fr-joiner.onnx', 336817], tok: ['modeles/fr-tokens.txt', 5415], voix: ['modeles/voix.onnx', 29281675]};
 let ort, M = null, tr, tx, vx, file = [], occupe = false, recu = 0, id = 0, avant = [], decal = 0, voixActive = true, finir = null, envoi = '';
 const total = Object.values(F).reduce((a, f) => a + f[1], 0);

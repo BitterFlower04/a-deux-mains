@@ -3,7 +3,8 @@ const ORT = window.ADM_ORT || 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22
 const COULEURS = ['#FFDD3C', '#7CE3FF', '#8DF0A6', '#FFB0D8', '#FFB077', '#CBB8FF'];
 document.head.append(Object.assign(el('style'), {textContent: `
 #fil .loc{color:var(--c)}
-#fil .qui{display:block;min-height:36px;padding:0;font-size:16px;font-weight:700;color:var(--c);line-height:1.2}
+#fil .qui{display:flex;align-items:center;min-height:44px;margin-bottom:4px;padding:0;font-size:17px;font-weight:700;color:var(--c);line-height:1.2}
+#fil .qui i{font-style:normal;margin-left:10px;padding:6px 12px;border:1.5px solid var(--c);border-radius:16px;font-size:15px}
 #fil .qui::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:8px}
 #fil .suite{margin-top:-.25em}
 #progres{height:8px;border-radius:4px;background:#CBD5EA;margin-top:10px;overflow:hidden}#progres i{display:block;height:100%;width:0;background:var(--bleu)}
@@ -16,7 +17,7 @@ const enCache = async () => { try { const c = await caches.open(CACHE); return !
 function preparer() {
   if (w) return attente; etape = 'charge';
   return attente = new Promise((ok, ko) => {
-    w = new Worker('ecouteur.js?v=4', {type: 'module'});
+    w = new Worker('ecouteur.js?v=5', {type: 'module'});
     w.onerror = e => { echec(e.message); ko(e); };
     w.onmessage = ({data: d}) => {
       if (d.type === 'progres') { const i = $('#progres i'); if (i) i.style.width = Math.round(d.p * 100) + '%'; $('#offre-t').textContent = `Téléchargement : ${Math.round(d.p * 100)} %`; }
@@ -80,7 +81,7 @@ function peindre(b) {
   b.z.replaceChildren(...g.flatMap((x, i) => {
     const p = el('p', 'loc' + (b.fini ? '' : ' cours')); p.dataset.v = x.v ?? ''; p.style.setProperty('--c', x.v === null ? COULEURS[0] : COULEURS[x.v % COULEURS.length]);
     remplir(p, x.t);
-    if (x.v !== null && (i || prec !== String(x.v))) { const q = el('button', 'qui', nomDe(x.v)); q.setAttribute('aria-label', nomDe(x.v) + ', donner un nom'); q.onclick = () => nommer(x.v); p.prepend(q); } else p.classList.add('suite');
+    if (x.v !== null && (i || prec !== String(x.v))) { const q = el('button', 'qui', nomDe(x.v)); q.setAttribute('aria-label', nomDe(x.v) + ', donner un nom'); if (!noms[x.v]) q.append(el('i', '', 'Nommer')); q.onclick = () => nommer(x.v); p.prepend(q); } else p.classList.add('suite');
     return [p];
   }));
 }
