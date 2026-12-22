@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>À deux mains</title>
+<meta name="description" content="Se comprendre en face à face, et apprendre la langue des signes française au passage.">
+<meta name="theme-color" content="#0F1B3D">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/atkinson-hyperlegible@5/700.css">
+<style>
+:root{--nuit:#0F1B3D;--nuit2:#1D2C58;--jaune:#FFDD3C;--blanc:#fff;--fond:#E9EEF8;--encre:#0F1B3D;--doux:#4C5A80;--trait:#C3CDE3;--bleu:#2447C6;--rouge:#C62839;--taille:34px}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font-family:"Atkinson Hyperlegible",system-ui,sans-serif;font-size:17px;line-height:1.4;color:var(--encre);background:var(--fond);display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+.vue{flex:1;min-height:0;display:flex;flex-direction:column}
+.page{overflow-y:auto;padding:calc(20px + env(safe-area-inset-top)) 20px 28px}
+.page>*{flex-shrink:0;width:100%;max-width:640px;margin-left:auto;margin-right:auto}
+
+/* conversation */
+#ecran{flex:1;min-height:0;background:var(--nuit);color:var(--blanc);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#ecran.retourne{transform:rotate(180deg);padding-top:0}
+#ecran :focus-visible{outline-color:var(--jaune)}
+.barre{display:flex;align-items:center;gap:4px;padding:6px 10px 0 20px}
+.barre p{flex:1;font-size:15px;color:#C9D3F0}
+.barre button{min-width:44px;display:grid;place-items:center;border-radius:12px;font-weight:700}
+.barre button[aria-pressed=true]{background:var(--nuit2);color:var(--jaune)}
+#fil{flex:1;overflow-y:auto;padding:10px 20px 20px;font-size:var(--taille);line-height:1.28;font-weight:700}
+#fil p{margin-bottom:.55em;overflow-wrap:break-word}
+#fil .voix{color:var(--jaune)}
+#fil .ecrit{color:var(--blanc);border-left:4px solid var(--blanc);padding-left:14px}
+#fil .provisoire{opacity:.72}
+#fil .vide{font-weight:400;font-size:21px;line-height:1.45;color:#DCE4FA;max-width:26em}
+.mot{display:inline;min-height:0;padding:0;font-weight:inherit;color:inherit;text-align:inherit;line-height:inherit;text-decoration:underline;text-decoration-thickness:2px;text-decoration-color:rgba(255,255,255,.38);text-underline-offset:.16em}
+#commandes{padding:12px 0 10px;background:var(--fond)}
+#phrases{display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none}
+#phrases::-webkit-scrollbar{display:none}
+.choix{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.puce{white-space:nowrap;background:var(--blanc);border:1px solid var(--trait);border-radius:22px;padding:0 16px}
+.ligne{display:flex;gap:10px;padding:0 16px;align-items:center}
+.ligne form{flex:1;display:flex;min-width:0;background:var(--blanc);border:1px solid var(--trait);border-radius:18px;padding:4px}
+.ligne input{flex:1;min-width:0;border:0;background:none;padding:0 12px;height:48px}
+.ligne input:focus{outline:none}.ligne form:focus-within{outline:3px solid var(--bleu)}
+#dire{width:48px;border-radius:14px;background:var(--encre);color:var(--blanc);display:grid;place-items:center}
+#micro{height:58px;padding:0 18px;border-radius:18px;background:var(--bleu);color:var(--blanc);font-weight:700;display:flex;align-items:center;gap:8px}
+#micro.actif{background:var(--rouge)}
+#alerte{margin:0 16px 12px;padding:12px 14px;background:#FFF3BF;border-radius:12px;font-size:16px}
+#moisson{margin:0 16px 12px;padding:10px 14px;background:var(--blanc);border-radius:14px}
+#moisson div{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+
+/* pages */
+h1{font-size:30px;line-height:1.15;margin-bottom:8px}
+h2{font-size:20px;margin-top:28px;margin-bottom:8px}
+.page p{color:var(--doux)}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;font-weight:700;background:var(--bleu);color:var(--blanc);text-decoration:none;padding:8px 16px;margin-top:12px;text-align:center}
+.btn.clair{background:var(--blanc);color:var(--encre);border:1px solid var(--trait)}
+.liste{list-style:none;padding:0;background:var(--blanc);border-radius:16px;overflow:hidden;margin-top:14px}
+.liste li+li{border-top:1px solid var(--trait)}
+.liste button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:12px 16px;min-height:56px}
+.liste b{font-size:19px}.liste span{font-size:15px;color:var(--doux);text-align:right}
+#carte{background:var(--nuit);color:var(--blanc);border-radius:22px;padding:28px 22px;margin-top:16px;text-align:center}
+#carte strong{display:block;font-size:40px;line-height:1.1;color:var(--jaune);overflow-wrap:anywhere}
+#carte p{color:#DCE4FA;margin-top:10px}
+video{width:100%;max-height:46vh;border-radius:14px;background:#000;margin-top:14px;display:block}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label.champ{display:block;font-weight:700;margin-top:18px}
+textarea,.saisie{display:block;width:100%;border:1px solid var(--trait);border-radius:14px;padding:12px;background:var(--blanc);margin-top:6px;font-weight:400}
+.notes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
+.notes button{background:var(--blanc);border:1px solid var(--trait);border-radius:12px;font-weight:700;min-height:50px}
+.notes button[aria-pressed=true]{background:var(--encre);color:var(--blanc);border-color:var(--encre)}
+
+nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--blanc);border-top:1px solid var(--trait);padding-bottom:env(safe-area-inset-bottom)}
+nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px;min-height:58px;color:var(--doux)}
+nav button[aria-current=page]{color:var(--bleu);font-weight:700}
+
+dialog{border:0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));width:100%;max-width:640px;margin:auto auto 0;border-radius:24px 24px 0 0;background:var(--fond);color:var(--encre);max-height:90dvh;overflow-y:auto}
+dialog::backdrop{background:rgba(8,14,34,.6)}
+.tete{display:flex;justify-content:space-between;align-items:start;gap:12px}
+.tete h2{font-size:32px;line-height:1.1;margin:4px 0 0;overflow-wrap:anywhere}
+.tete button{width:44px;display:grid;place-items:center;border-radius:50%;background:var(--blanc);flex:none}
+.petit{font-size:15px;color:var(--doux);margin-top:8px}
+@media (max-height:560px){#phrases{padding-bottom:8px}nav button{min-height:48px}}
+</style>
+</head>
+<body>
+<main>
+<section class="vue" id="v-parler">
+  <div id="ecran">
+    <div class="barre">
+      <p id="etat" role="status">Micro coupé</p>
+      <button id="moins" aria-label="Réduire le texte">A−</button>
+      <button id="plus" aria-label="Agrandir le texte">A+</button>
+      <button id="tourner" aria-pressed="false" aria-label="Retourner le texte vers la personne en face"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
+      <button id="effacer" aria-label="Effacer la conversation"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+    </div>
+    <div id="fil" aria-live="polite"></div>
+  </div>
+  <div id="commandes">
+    <p id="alerte" role="alert" hidden></p>
+    <div id="moisson" hidden><b>À apprendre dans cette conversation</b><div></div></div>
+    <div id="phrases"></div>
+    <div class="ligne">
+      <button id="micro"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Écouter</span></button>
+      <form id="repondre"><input id="texte" aria-label="Répondre par écrit" placeholder="Répondre…" autocomplete="off" enterkeyhint="send"><button id="dire" aria-label="Afficher et dire à voix haute"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg></button></form>
+    </div>
+  </div>
+</section>
+
+<section class="vue page" id="v-signes" hidden>
+  <h1>Mes signes</h1>
+  <p id="bilan"></p>
+  <div id="revision" hidden>
+    <div id="carte"><strong id="r-mot"></strong><p>Faites le signe, puis vérifiez.</p></div>
+    <div id="r-media"></div>
+    <a id="r-elix" class="btn clair" target="_blank" rel="noopener">Vérifier sur Elix</a>
+    <div class="duo"><button class="btn clair" id="r-non">À revoir</button><button class="btn" id="r-oui">Je le savais</button></div>
+    <button class="btn clair" id="r-fin">Arrêter la révision</button>
+  </div>
+  <div id="carnet">
+    <button class="btn" id="reviser">Réviser</button>
+    <form id="ajout"><label class="champ" for="nouveau">Ajouter un mot</label><div class="duo" style="grid-template-columns:1fr auto;align-items:end"><input id="nouveau" class="saisie" autocomplete="off" autocapitalize="off"><button class="btn" style="width:auto;margin:0">Ajouter</button></div></form>
+    <ul class="liste" id="mots"></ul>
+  </div>
+</section>
+
+<section class="vue page" id="v-avis" hidden>
+  <h1>Votre avis</h1>
+  <p>Cette application est un essai. Dites ce qui vous a gêné, même un détail.</p>
+  <div id="questions"></div>
+  <label class="champ" for="libre">Ce qui vous a manqué ou gêné</label>
+  <textarea id="libre" rows="4"></textarea>
+  <button class="btn" id="envoyer">Partager mon avis</button>
+  <p class="petit" id="avis-ok" role="status"></p>
+  <h2>Ce qu’il faut savoir</h2>
+  <p>Pour écrire ce qu’il entend, le téléphone peut envoyer le son à Apple ou à Google. Prévenez la personne avant d’écouter. L’application n’enregistre ni le son ni la conversation.</p>
+  <p style="margin-top:10px">Les signes que vous filmez restent sur ce téléphone, sauf si vous les partagez. Les sous-titres font des erreurs : pour un rendez-vous médical ou juridique, faites appel à un interprète.</p>
+  <p style="margin-top:10px">Vidéos du dictionnaire : Laura Jauvert, montage Édouard Lopez, <a href="https://commons.wikimedia.org/wiki/Category:Videos_of_French_Sign_Language" target="_blank" rel="noopener">Wikimedia Commons</a>, licence <a href="https://creativecommons.org/licenses/by/3.0/deed.fr" target="_blank" rel="noopener">CC BY 3.0</a>, recadrées et raccourcies.</p>
+</section>
+</main>
+
+<nav aria-label="Navigation">
+  <button data-vue="parler" aria-current="page"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Parler</button>
+  <button data-vue="signes"><svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11V4a1.5 1.5 0 0 1 3 0v7V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7c-3 0-4.500-2-7-6.500a1.500 1.500 0 0 1 2.600-1.500L8 15"/></svg>Mes signes</button>
+  <button data-vue="avis"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg>Votre avis</button>
+</nav>
+
+<dialog id="fiche" aria-labelledby="f-titre">
+  <div class="tete"><h2 id="f-titre"></h2><button id="f-fermer" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <label class="champ" for="f-base">Mot à chercher</label>
+  <input id="f-base" class="saisie" autocomplete="off" autocapitalize="off">
+  <p class="petit">Pour un verbe, écrivez l’infinitif : « mange » devient « manger ».</p>
+  <div id="f-media"></div>
+  <a class="btn" id="f-elix" target="_blank" rel="noopener">Voir le signe sur Elix</a>
+  <button class="btn clair" id="f-ajouter"></button>
+  <button class="btn clair" id="f-filmer">Filmer quelqu’un qui fait le signe</button>
+  <input type="file" id="f-fichier" accept="video/*" hidden>
+  <p class="petit" id="f-info" role="status">Demandez son accord à la personne filmée.</p>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem('adm-'+k))??d}catch{return d}};
+const ecrire=(k,v)=>{try{localStorage.setItem('adm-'+k,JSON.stringify(v))}catch{}};
+
+/* ---------- mots ---------- */
+const VIDES=new Set("le la les un une des du de d l au aux et ou où mais donc or ni car que qui quoi dont ce cet cette ces ça cela c s se son sa ses mon ma mes ton ta tes notre nos votre vos leur leurs je j tu t il elle on nous vous ils elles me m te lui y en ne n pas plus à a dans sur sous par pour avec sans si est es suis sommes êtes sont été était ai as avons avez ont eu très bien alors comme tout tous toute toutes là voilà euh ben bah hein qu oui non aussi moi toi quand même va fait".split(" "));
+const BASE={vais:"aller",vas:"aller",allez:"aller",allons:"aller",vont:"aller",veux:"vouloir",veut:"vouloir",voulez:"vouloir",voudrais:"vouloir",peux:"pouvoir",peut:"pouvoir",pouvez:"pouvoir",pourrais:"pouvoir",mange:"manger",manges:"manger",mangez:"manger",mangé:"manger",bois:"boire",boit:"boire",buvez:"boire",viens:"venir",vient:"venir",venez:"venir",fais:"faire",faites:"faire",aime:"aimer",aimes:"aimer",aimez:"aimer",travaille:"travailler",travailles:"travailler",travaillez:"travailler",comprends:"comprendre",comprend:"comprendre",comprenez:"comprendre",compris:"comprendre",sais:"savoir",sait:"savoir",savez:"savoir",dois:"devoir",doit:"devoir",devez:"devoir",prends:"prendre",prend:"prendre",prenez:"prendre",parle:"parler",parles:"parler",parlez:"parler",appelle:"appeler",appelles:"appeler",appelez:"appeler",habite:"habiter",habites:"habiter",habitez:"habiter",regarde:"regarder",regardez:"regarder",attends:"attendre",attendez:"attendre",dors:"dormir",dormi:"dormir",enfants:"enfant",amis:"ami",voisins:"voisin"};
+const nettoyer=m=>{m=m.toLowerCase().replace(/’/g,"'");if(m!=="aujourd'hui")m=m.replace(/^(?:[cdjlmnst]|qu|jusqu|lorsqu)'/,'');return m.replace(/^[-']+|[-']+$/g,'')};
+window.motBase=m=>BASE[m]||m;const base=m=>window.motBase(m);
+const elix=m=>'https://dico.elix-lsf.fr/dictionnaire/'+encodeURIComponent(m);
+window.motUtile=m=>m.length>2&&!VIDES.has(m);const utile=m=>window.motUtile(m);
+
+/* ---------- carnet + vidéos ---------- */
+let carnet=lire('carnet',null)||["bonjour","merci","comprendre","répéter","manger","boire","famille","demain"].map(m=>({m,n:0}));
+const dansCarnet=m=>carnet.find(c=>c.m===m);
+const garder=()=>ecrire('carnet',carnet);
+const bdd=new Promise((ok,ko)=>{try{const r=indexedDB.open('a-deux-mains',1);r.onupgradeneeded=()=>r.result.createObjectStore('videos');r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}catch(e){ko(e)}});
+bdd.catch(()=>{});
+async function op(mode,f){const b=await bdd;return new Promise((ok,ko)=>{const t=b.transaction('videos',mode),r=f(t.objectStore('videos'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>ko(t.error)})}
+const videoDe=m=>op('readonly',s=>s.get(m)).catch(()=>null);
+const url={};
+async function montrer(zone,m){
+  const z=$(zone);z.dataset.m=m;const v=await videoDe(m);
+  if(z.dataset.m!==m)return;
+  if(url[zone]){URL.revokeObjectURL(url[zone]);url[zone]=null}
+  z.replaceChildren();
+  if(!v)return window.montrerModele?.(z,m)&&false;
+  if(v){const e=el('video');e.src=url[zone]=URL.createObjectURL(new Blob([v.d],{type:v.t}));e.controls=e.loop=e.muted=e.playsInline=true;z.append(e)}
+  return !!v;
+}
+
+/* ---------- conversation ---------- */
+let taille=lire('taille',34),recents=[];
+const majTaille=d=>{taille=Math.min(64,Math.max(22,taille+d));document.documentElement.style.setProperty('--taille',taille+'px');ecrire('taille',taille)};
+majTaille(0);
+const fil=$('#fil');
+function accueil(){fil.replaceChildren(el('p','vide','Appuyez sur Écouter : ce que dit la personne s’affiche ici. Touchez un mot souligné pour voir son signe.'))}
+function remplir(p,t){
+  p.replaceChildren();
+  for(const x of t.split(/([\p{L}]+(?:[-'’][\p{L}]+)*)/u)){
+    const n=nettoyer(x);
+    if(/^\p{L}/u.test(x)&&utile(n)){const b=el('button','mot',x);b.onclick=()=>ouvrir(base(n));p.append(b)}
+    else p.append(x);
+  }
+}
+const enBas=()=>{fil.scrollTop=fil.scrollHeight};
+function ajouter(t,c){
+  t=t.trim();if(!t)return;
+  fil.querySelector('.vide')?.remove();
+  const p=el('p',c);remplir(p,t[0].toUpperCase()+t.slice(1));
+  const pr=fil.querySelector('.provisoire');pr?pr.before(p):fil.append(p);
+  for(const x of t.match(/[\p{L}]+(?:[-'’][\p{L}]+)*/gu)||[]){const n=nettoyer(x);if(utile(n))recents.push(base(n))}
+  enBas();
+}
+function provisoire(t){
+  let p=fil.querySelector('.provisoire');
+  if(!t.trim()){p?.remove();return}
+  fil.querySelector('.vide')?.remove();
+  if(!p){p=el('p','voix provisoire');p.setAttribute('aria-hidden','true');fil.append(p)}
+  p.textContent=t;enBas();
+}
+function alerte(t){$('#alerte').textContent=t||'';$('#alerte').hidden=!t}
+function moisson(){
+  const m=[...new Set(recents)].filter(x=>!dansCarnet(x)).slice(-3),z=$('#moisson');
+  z.hidden=!m.length;
+  z.querySelector('div').replaceChildren(...m.map(x=>{const b=el('button','puce',x);b.onclick=()=>ouvrir(x);return b}));
+}
+
+const Reco=window.SpeechRecognition||window.webkitSpeechRecognition;
+const android=/Android/i.test(navigator.userAgent);
+let reco=null,ecoute=false,parle=false,dernier={t:'',q:0},rates=0,verrou=null;
+function etat(){
+  $('#etat').textContent=ecoute?(parle?'Lecture de la réponse…':'J’écoute…'):'Micro coupé';
+  $('#micro').classList.toggle('actif',ecoute);$('#micro span').textContent=ecoute?'Arrêter':'Écouter';
+}
+function valider(t){
+  t=t.trim();const q=Date.now();
+  if(!t||(t===dernier.t&&q-dernier.q<1500))return; // certains Android renvoient deux fois la même phrase
+  dernier={t,q};ajouter(t,'voix');
+}
+function lancer(){
+  if(!ecoute||parle||reco)return;
+  const r=reco=new Reco();let faits=0,reste='';const debut=Date.now();
+  r.lang='fr-FR';r.interimResults=true;r.continuous=!android;
+  r.onresult=e=>{
+    rates=0;reste='';
+    for(let i=faits;i<e.results.length;i++){
+      const x=e.results[i];
+      if(x.isFinal&&i===faits){valider(x[0].transcript);faits=i+1}else reste+=x[0].transcript;
+    }
+    provisoire(reste);
+  };
+  r.onerror=e=>{
+    if(e.error==='not-allowed'||e.error==='service-not-allowed'){arreter();alerte('Le micro est bloqué. Autorisez-le dans les réglages du navigateur. Sur iPhone, activez aussi Siri ou la dictée.')}
+    else if(e.error==='audio-capture'){arreter();alerte('Aucun micro trouvé sur cet appareil.')}
+    else if(e.error==='network')alerte('Pas de connexion : les sous-titres ont besoin d’internet.');
+  };
+  r.onend=()=>{
+    if(reste)valider(reste);provisoire('');
+    if(reco===r)reco=null;
+    if(!ecoute){moisson();return}
+    rates=Date.now()-debut<600?rates+1:0;
+    if(rates>6){arreter();alerte('L’écoute s’est arrêtée. Appuyez sur Écouter pour reprendre.');return}
+    setTimeout(lancer,rates?400:80);
+  };
+  try{r.start()}catch{reco=null;arreter();alerte('L’écoute n’a pas démarré. Réessayez.')}
+}
+async function garderAllume(){try{verrou=await navigator.wakeLock?.request('screen');if(!ecoute)verrou?.release()}catch{}}
+function arreter(){ecoute=false;try{reco?.stop()}catch{}try{verrou?.release()}catch{}etat()}
+$('#micro').onclick=()=>{
+  if(ecoute)return arreter();
+  if(!Reco)return alerte('Ce navigateur ne sait pas écouter. Ouvrez la page dans Safari ou Chrome, ou utilisez le micro de votre clavier dans la case Répondre.');
+  alerte('');$('#moisson').hidden=true;ecoute=true;rates=0;etat();garderAllume();lancer();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(ecoute)arreter()}});
+
+let garde=0;
+function dire(t){
+  ajouter(t,'ecrit');
+  if(!window.speechSynthesis)return;
+  const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';
+  const v=speechSynthesis.getVoices().find(v=>v.lang.replace('_','-')==='fr-FR');if(v)u.voice=v;
+  clearTimeout(garde);speechSynthesis.cancel();parle=true;try{reco?.stop()}catch{}etat();
+  const fin=()=>{if(fin.ok)return;fin.ok=true;if(dire.u!==u)return;clearTimeout(garde);parle=false;etat();lancer()};
+  dire.u=u;u.onend=u.onerror=fin;garde=setTimeout(fin,3000+t.length*110);
+  speechSynthesis.speak(u);
+}
+$('#repondre').onsubmit=e=>{e.preventDefault();const t=$('#texte').value.trim();if(t){dire(t);$('#texte').value=''}};
+const PHRASES=["Oui","Non","Merci","Pouvez-vous répéter ?","Plus lentement, s’il vous plaît","Regardez-moi quand vous parlez","Un instant, j’écris","J’ai compris","Je n’ai pas compris"];
+$('#phrases').append(...PHRASES.map(t=>{const b=el('button','puce',t);b.onclick=()=>dire(t);return b}));
+$('#plus').onclick=()=>majTaille(4);$('#moins').onclick=()=>majTaille(-4);
+$('#tourner').onclick=e=>{const r=$('#ecran').classList.toggle('retourne');e.currentTarget.setAttribute('aria-pressed',r)};
+$('#effacer').onclick=()=>{recents=[];$('#moisson').hidden=true;accueil()};
+
+/* ---------- fiche d'un mot ---------- */
+let courant='';
+function majFiche(){
+  $('#f-titre').textContent=courant||'…';$('#f-elix').href=elix(courant);
+  $('#f-ajouter').textContent=dansCarnet(courant)?'Retirer de mes signes':'Ajouter à mes signes';
+  montrer('#f-media',courant).then(v=>{$('#f-filmer').textContent=v?'Remplacer la vidéo':'Filmer quelqu’un qui fait le signe'});
+}
+function ouvrir(m){if(ecoute)arreter();courant=m;$('#f-base').value=m;$('#f-info').textContent='Demandez son accord à la personne filmée.';majFiche();$('#fiche').showModal();$('#f-titre').scrollIntoView()}
+$('#f-base').oninput=e=>{courant=nettoyer(e.target.value.trim());majFiche()};
+$('#f-fermer').onclick=()=>$('#fiche').close();
+$('#fiche').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.close()};
+$('#fiche').onclose=()=>{$('#f-media').replaceChildren();$('#f-media').dataset.m='';afficherCarnet();if(!$('#moisson').hidden)moisson()};
+$('#f-ajouter').onclick=()=>{
+  if(!courant)return;
+  if(dansCarnet(courant)){carnet=carnet.filter(c=>c.m!==courant);op('readwrite',s=>s.delete(courant)).catch(()=>{})}
+  else carnet.unshift({m:courant,n:0});
+  garder();majFiche();
+};
+$('#f-filmer').onclick=()=>{if(courant)$('#f-fichier').click()};
+$('#f-fichier').onchange=async e=>{
+  const f=e.target.files[0],m=courant;e.target.value='';if(!f)return;
+  if(f.size>60e6){$('#f-info').textContent='Vidéo trop lourde. Filmez 3 ou 4 secondes.';return}
+  try{
+    const d=await f.arrayBuffer();await op('readwrite',s=>s.put({d,t:f.type||'video/mp4'},m));
+    if(!dansCarnet(m)){carnet.unshift({m,n:0});garder()}
+    navigator.storage?.persist?.().catch(()=>{});
+    $('#f-info').textContent='Vidéo gardée sur ce téléphone.';if(m===courant)majFiche();
+  }catch{$('#f-info').textContent='La vidéo n’a pas pu être gardée. Le téléphone manque peut-être de place.'}
+};
+
+/* ---------- mes signes ---------- */
+const NIVEAU=['À apprendre','Vu une fois','Presque su','Su'];
+async function afficherCarnet(){
+  const sus=carnet.filter(c=>c.n>=3).length;
+  $('#bilan').textContent=carnet.length?`${sus} su${sus>1?'s':''} sur ${carnet.length}. Un signe est su après trois bonnes réponses de suite.`:'Touchez un mot pendant une conversation, ou ajoutez-en un ici.';
+  $('#reviser').hidden=!carnet.length;$('#mots').hidden=!carnet.length;
+  const cles=new Set(await op('readonly',s=>s.getAllKeys()).catch(()=>[])||[]);
+  $('#mots').replaceChildren(...carnet.map(c=>{const l=el('li'),b=el('button');b.append(el('b','',c.m),el('span','',(cles.has(c.m)?'Filmé, ':'')+(cles.has(c.m)?NIVEAU[c.n].toLowerCase():NIVEAU[c.n])));b.onclick=()=>ouvrir(c.m);l.append(b);return l}));
+}
+$('#ajout').onsubmit=e=>{e.preventDefault();const m=nettoyer($('#nouveau').value.trim());if(!m)return;if(!dansCarnet(m)){carnet.unshift({m,n:0});garder()}$('#nouveau').value='';afficherCarnet()};
+let pile=[];
+function suivante(){
+  const c=pile[0];
+  $('#revision').hidden=!c;$('#carnet').hidden=!!c;
+  if(!c){$('#r-media').replaceChildren();afficherCarnet();return}
+  $('#r-mot').textContent=c.m;$('#r-elix').href=elix(c.m);
+  $('#r-media').replaceChildren();$('#r-media').dataset.m='';
+  videoDe(c.m).then(v=>{if(pile[0]!==c)return;const b=el('button','btn clair','Voir le signe');b.onclick=()=>montrer('#r-media',c.m);$('#r-media').replaceChildren(b)});
+}
+$('#reviser').onclick=()=>{pile=[...carnet].sort((a,b)=>a.n-b.n||Math.random()-.5).slice(0,8);suivante()};
+$('#r-oui').onclick=()=>{pile[0].n=Math.min(3,pile[0].n+1);garder();pile.shift();suivante()};
+$('#r-non').onclick=()=>{pile[0].n=0;garder();pile.shift();suivante()};
+$('#r-fin').onclick=()=>{pile=[];suivante()};
+
+/* ---------- avis ---------- */
+const QUESTIONS=["Les sous-titres étaient justes","Le texte était facile à lire","La conversation était plus fluide","J’ai eu envie d’apprendre un signe"];
+const notes={};
+QUESTIONS.forEach((q,i)=>{
+  const g=el('div');g.setAttribute('role','group');g.setAttribute('aria-label',q);g.append(el('b','',q));g.style.marginTop='18px';
+  const n=el('div','notes');
+  for(let k=1;k<=5;k++){const b=el('button','',k);b.setAttribute('aria-pressed','false');b.onclick=()=>{notes[i]=k;[...n.children].forEach((x,j)=>x.setAttribute('aria-pressed',j+1===k))};n.append(b)}
+  g.append(n);$('#questions').append(g);
+});
+$('#questions').prepend(el('p','petit','1 : pas du tout. 5 : tout à fait.'));
+$('#envoyer').onclick=async()=>{
+  const t='Avis sur « À deux mains »\n'+QUESTIONS.map((q,i)=>`${q} : ${notes[i]?notes[i]+'/5':'sans réponse'}`).join('\n')+'\nRemarques : '+($('#libre').value.trim()||'aucune')+'\nAppareil : '+navigator.userAgent;
+  try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(t);$('#avis-ok').textContent='Avis copié. Collez-le dans un message.'}}
+  catch(e){if(e.name!=='AbortError')$('#avis-ok').textContent='Le partage n’a pas marché. Faites une capture d’écran.'}
+};
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  if(b.dataset.vue!=='parler'&&ecoute)arreter();
+  document.querySelectorAll('nav button').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
+  for(const v of['parler','signes','avis'])$('#v-'+v).hidden=v!==b.dataset.vue;
+  if(b.dataset.vue==='signes')afficherCarnet();
+});
+accueil();etat();
+</script>
+<script type="module" src="dico.js?v=3"></script>
+<script type="module" src="signer.js?v=3"></script>
+</body>
+</html>
