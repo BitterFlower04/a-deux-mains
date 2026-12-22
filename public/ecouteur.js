@@ -1,0 +1,50 @@
+/* Travailleur d'écoute : reçoit le son, renvoie les phrases avec la voix de chaque mot. */
+import {Trames, Transcripteur, Voix, attribuer, empreinte} from './moteur.js?v=4';
+const CACHE = 'adm-modeles-1', F = {enc: ['modeles/fr-encoder.onnx', 70092599], dec: ['modeles/fr-decoder.onnx', 617488], joi: ['modeles/fr-joiner.onnx', 336817], tok: ['modeles/fr-tokens.txt', 5415], voix: ['modeles/voix.onnx', 29281675]};
+let ort, M = null, tr, tx, vx, file = [], occupe = false, recu = 0, id = 0, avant = [], decal = 0, voixActive = true, finir = null, envoi = '';
+const total = Object.values(F).reduce((a, f) => a + f[1], 0);
+async function charger(ORT) {
+  const cache = await caches.open(CACHE).catch(() => null), B = {}; let fait = 0;
+  for (const k in F) {
+    const u = new URL(F[k][0], location.href).href; let r = await cache?.match(u);
+    if (!r) {
+      const n = await fetch(u); if (!n.ok) throw new Error('modele ' + n.status);
+      const l = n.body.getReader(), b = []; let q = 0; for (;;) { const {done, value} = await l.read(); if (done) break; b.push(value); q += value.length; postMessage({type: 'progres', p: (fait + q) / total}); }
+      r = new Response(new Blob(b)); await cache?.put(u, r.clone()).catch(() => {});
+    }
+    B[k] = await r.arrayBuffer(); fait += F[k][1]; postMessage({type: 'progres', p: fait / total});
+  }
+  postMessage({type: 'prepare'});
+  ort = await import(ORT + 'ort.wasm.bundle.min.mjs'); ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = ORT;
+  const s = x => ort.InferenceSession.create(x, {executionProviders: ['wasm']});
+  M = {enc: await s(B.enc), dec: await s(B.dec), joi: await s(B.joi), voix: await s(B.voix)};
+  M.tok = Object.fromEntries(new TextDecoder().decode(B.tok).trim().split('\n').map(l => { const i = l.lastIndexOf(' '); return [l.slice(i + 1), l.slice(0, i)]; }));
+  neuf(true); postMessage({type: 'pret'});
+}
+function neuf(oubli) { tr = new Trames(); tx = new Transcripteur(ort, M.enc, M.dec, M.joi, M.tok); const l = vx?.locs; vx = new Voix((t, a, n) => empreinte(ort, M.voix, t, a, n)); if (!oubli && l) vx.locs = l; file = []; recu = 0; avant = []; envoi = ''; }
+function publier(fini) {
+  const v = attribuer(tx.mots, vx), l = tx.mots.map((m, i) => [m.m, v[i]]), cle = id + JSON.stringify(l) + fini;
+  if (l.length && cle !== envoi) { envoi = cle; postMessage({type: 'phrase', id, mots: l, fini}); }
+  if (fini && l.length) { avant.push({id, mots: tx.mots, cle: JSON.stringify(v)}); if (avant.length > 3) avant.shift(); id++; tx.phrase(); }
+}
+function revoir() { for (const p of avant) { const v = attribuer(p.mots, vx), c = JSON.stringify(v); if (c !== p.cle) { p.cle = c; postMessage({type: 'phrase', id: p.id, mots: p.mots.map((m, i) => [m.m, v[i]]), fini: true}); } } }
+async function tourner() {
+  if (occupe || !M) return; occupe = true;
+  try {
+    while (file.length || finir) {
+      if (file.length) { const lot = file; file = []; for (const x of lot) tr.ajouter(x); } else if (finir) { tr.ajouter(new Float32Array(16000 * 2.6)); }
+      const retard = (recu - tx.pos * 160) / 16000; if (retard > 6 && voixActive) { voixActive = false; postMessage({type: 'lent', grave: false}); } if (retard > 20) { postMessage({type: 'lent', grave: true}); file = []; break; }
+      let bouge = false; if (voixActive) while (await vx.avancer(tr)) bouge = true;
+      while (await tx.avancer(tr)) { const n = tx.mots.length; publier(n && (tx.silence > 1.1 || (n > 28 && /[.!?…]$/.test(tx.mots.at(-1).m)) || n > 60)); }
+      if (bouge) { if (tx.mots.length) publier(false); revoir(); }
+      if (finir && !file.length) { publier(true); finir(); finir = null; }
+    }
+  } catch (e) { postMessage({type: 'erreur', m: String(e)}); }
+  occupe = false;
+}
+onmessage = async ({data: d}) => {
+  if (d.type === 'charger') { try { await charger(d.ort); } catch (e) { postMessage({type: 'erreur', m: String(e)}); } }
+  else if (d.type === 'son') { recu += d.x.length; file.push(d.x); tourner(); }
+  else if (d.type === 'debut') { neuf(d.oubli); voixActive = true; }
+  else if (d.type === 'fin') { finir = () => postMessage({type: 'fini'}); tourner(); }
+};

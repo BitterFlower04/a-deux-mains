@@ -139,9 +139,10 @@ dialog::backdrop{background:rgba(8,14,34,.6)}
   <button class="btn" id="envoyer">Partager mon avis</button>
   <p class="petit" id="avis-ok" role="status"></p>
   <h2>Ce qu’il faut savoir</h2>
-  <p>Pour écrire ce qu’il entend, le téléphone peut envoyer le son à Apple ou à Google. Prévenez la personne avant d’écouter. L’application n’enregistre ni le son ni la conversation.</p>
+  <p>Avec l’écoute continue, le son est traité sur cet appareil et n’est envoyé nulle part. Avec l’écoute simple, il peut passer par Apple ou Google. Dans les deux cas, prévenez les personnes avant d’écouter. L’application n’enregistre ni le son ni la conversation, et oublie les voix quand vous fermez la page.</p>
   <p style="margin-top:10px">Les signes que vous filmez restent sur ce téléphone, sauf si vous les partagez. Les sous-titres font des erreurs : pour un rendez-vous médical ou juridique, faites appel à un interprète.</p>
   <p style="margin-top:10px">Vidéos du dictionnaire : Laura Jauvert, montage Édouard Lopez, <a href="https://commons.wikimedia.org/wiki/Category:Videos_of_French_Sign_Language" target="_blank" rel="noopener">Wikimedia Commons</a>, licence <a href="https://creativecommons.org/licenses/by/3.0/deed.fr" target="_blank" rel="noopener">CC BY 3.0</a>, recadrées et raccourcies.</p>
+  <p style="margin-top:10px">Transcription : <a href="https://huggingface.co/Banafo/Kroko-ASR" target="_blank" rel="noopener">Kroko ASR</a>, modèle communautaire français, licence CC BY-SA. Distinction des voix : WeSpeaker CAM++, entraîné sur VoxCeleb (CC BY 4.0).</p>
 </section>
 </main>
 
@@ -247,7 +248,7 @@ function valider(t){
   dernier={t,q};ajouter(t,'voix');
 }
 function lancer(){
-  if(!ecoute||parle||reco)return;
+  if(!ecoute||parle||reco||window.ecouteLocale?.actif)return;
   const r=reco=new Reco();let faits=0,reste='';const debut=Date.now();
   r.lang='fr-FR';r.interimResults=true;r.continuous=!android;
   r.onresult=e=>{
@@ -274,13 +275,18 @@ function lancer(){
   try{r.start()}catch{reco=null;arreter();alerte('L’écoute n’a pas démarré. Réessayez.')}
 }
 async function garderAllume(){try{verrou=await navigator.wakeLock?.request('screen');if(!ecoute)verrou?.release()}catch{}}
-function arreter(){ecoute=false;try{reco?.stop()}catch{}try{verrou?.release()}catch{}etat()}
+function arreter(){ecoute=false;window.ecouteLocale?.arreter();try{reco?.stop()}catch{}try{verrou?.release()}catch{}etat()}
 $('#micro').onclick=()=>{
   if(ecoute)return arreter();
+  alerte('');
+  if(window.ecouteLocale?.clic(ecouteSimple))return;
+  ecouteSimple();
+};
+function ecouteSimple(){
   if(!Reco)return alerte('Ce navigateur ne sait pas écouter. Ouvrez la page dans Safari ou Chrome, ou utilisez le micro de votre clavier dans la case Répondre.');
   alerte('');$('#moisson').hidden=true;ecoute=true;rates=0;etat();garderAllume();lancer();
-};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(ecoute)arreter()}});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ecoute&&!window.ecouteLocale?.actif)arreter()});
 
 let garde=0;
 function dire(t){
@@ -298,7 +304,7 @@ const PHRASES=["Oui","Non","Merci","Pouvez-vous répéter ?","Plus lentement, s�
 $('#phrases').append(...PHRASES.map(t=>{const b=el('button','puce',t);b.onclick=()=>dire(t);return b}));
 $('#plus').onclick=()=>majTaille(4);$('#moins').onclick=()=>majTaille(-4);
 $('#tourner').onclick=e=>{const r=$('#ecran').classList.toggle('retourne');e.currentTarget.setAttribute('aria-pressed',r)};
-$('#effacer').onclick=()=>{recents=[];$('#moisson').hidden=true;accueil()};
+$('#effacer').onclick=()=>{recents=[];window.ecouteLocale?.effacer();$('#moisson').hidden=true;accueil()};
 
 /* ---------- fiche d'un mot ---------- */
 let courant='';
@@ -307,7 +313,7 @@ function majFiche(){
   $('#f-ajouter').textContent=dansCarnet(courant)?'Retirer de mes signes':'Ajouter à mes signes';
   montrer('#f-media',courant).then(v=>{$('#f-filmer').textContent=v?'Remplacer la vidéo':'Filmer quelqu’un qui fait le signe'});
 }
-function ouvrir(m){if(ecoute)arreter();courant=m;$('#f-base').value=m;$('#f-info').textContent='Demandez son accord à la personne filmée.';majFiche();$('#fiche').showModal();$('#f-titre').scrollIntoView()}
+function ouvrir(m){if(ecoute&&!window.ecouteLocale?.actif)arreter();courant=m;$('#f-base').value=m;$('#f-info').textContent='Demandez son accord à la personne filmée.';majFiche();$('#fiche').showModal();$('#f-titre').scrollIntoView()}
 $('#f-base').oninput=e=>{courant=nettoyer(e.target.value.trim());majFiche()};
 $('#f-fermer').onclick=()=>$('#fiche').close();
 $('#fiche').onclick=e=>{if(e.target===e.currentTarget)e.currentTarget.close()};
@@ -371,13 +377,14 @@ $('#envoyer').onclick=async()=>{
 };
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  if(b.dataset.vue!=='parler'&&ecoute)arreter();
+  if(b.dataset.vue!=='parler'&&ecoute&&!window.ecouteLocale?.actif)arreter();
   document.querySelectorAll('nav button').forEach(x=>x===b?x.setAttribute('aria-current','page'):x.removeAttribute('aria-current'));
   for(const v of['parler','signes','avis'])$('#v-'+v).hidden=v!==b.dataset.vue;
   if(b.dataset.vue==='signes')afficherCarnet();
 });
 accueil();etat();
 </script>
+<script type="module" src="ecoute.js?v=4"></script>
 <script type="module" src="dico.js?v=3"></script>
 <script type="module" src="signer.js?v=3"></script>
 </body>
