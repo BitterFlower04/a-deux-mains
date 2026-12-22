@@ -41,29 +41,79 @@ export class Trames {
 }
 
 /* ---------- transcription ---------- */
+const plat = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe').replace(/’/g, "'");
+/** Lexique personnel : favorise les prénoms et mots donnés par l'utilisateur pendant la recherche. */
+class Lexique {
+  constructor(l, force = 1.2) { this.force = force; this.mots = new Map(); for (const m of l) { const k = plat(m.trim()); if (k.length > 2) this.mots.set(k, m.trim()); } this.debuts = new Set(); for (const k of this.mots.keys()) for (let i = 1; i <= k.length; i++) this.debuts.add(k.slice(0, i)); }
+  /** e = {p: début de mot en cours, g: bonus accordé et non encore acquis} -> nouvel état et variation de score */
+  suivre(e, piece) {
+    let {p, g} = e, d = 0; const neuf = piece.startsWith('▁'), t = plat(piece.replace(/▁/g, ''));
+    if (neuf) { if (p && !this.mots.has(p)) { const q = p + ' '; if (this.debuts.has(q + t.slice(0, 1))) p = q; else { d -= g; g = 0; p = ''; } } else if (p) { g = 0; p = ''; } }
+    else if (p === null) return {e: {p: null, g: 0}, d: 0};
+    if (/^[^\p{L}]*$/u.test(t) && t !== "'") { if (p && !this.mots.has(p)) { d -= g; } return {e: {p: neuf ? '' : p, g: 0}, d}; }
+    const q = (p || '') + t; if (this.debuts.has(q)) { const x = this.force * (1 + .12 * t.length); return {e: {p: q, g: g + x}, d: d + x}; }
+    if (/'$/.test(t)) return {e: {p: '', g: 0}, d: d - g};
+    return {e: {p: null, g: 0}, d: d - g};
+  }
+  graphie(m) { const r = m.match(/^(.*?)([^\p{L}]*)$/u), i = r[1].lastIndexOf("'") + 1 || r[1].lastIndexOf('’') + 1, v = this.mots.get(plat(r[1].slice(i))); return v ? r[1].slice(0, i) + v + r[2] : m; }
+}
+const T = 141, CH = 128, LARGE = 4;
 export class Transcripteur {
-  constructor(ort, enc, dec, joi, tokens) { Object.assign(this, {ort, enc, dec, joi, tokens}); this.pos = 0; this.vider(); }
+  constructor(ort, enc, dec, joi, tokens, lexique = []) { Object.assign(this, {ort, enc, dec, joi}); this.tokens = tokens; this.pos = 0; this.cache = new Map(); this.lexique(lexique); this.vider(); }
+  lexique(l) { this.lex = l.length ? new Lexique(l) : null; }
   vider() {
     const {Tensor} = this.ort; this.etats = {};
     for (const m of this.enc.inputMetadata) { if (m.name === 'x') continue; const d = m.shape.map(s => typeof s === 'number' && s > 0 ? s : 1), n = d.reduce((a, b) => a * b, 1); this.etats[m.name] = new Tensor(m.type, m.type === 'int64' ? new BigInt64Array(n) : new Float32Array(n), d); }
     this.phrase();
   }
-  phrase() { this.hyp = [-1, 0]; this.sortie = null; this.mots = []; this.dernier = this.pos; }
-  async decodeur() { const c = this.hyp.slice(-2).map(BigInt); this.sortie = (await this.dec.run({y: new this.ort.Tensor('int64', BigInt64Array.from(c), [1, 2])})).decoder_out; }
+  phrase() { this.pistes = [{c: this.pistes?.[0]?.c ?? [-1, 0], s: 0, h: null, l: {p: '', g: 0}, k: ''}]; this.mots = []; this.dernier = this.pos; }
+  async contexte(c) {
+    const k = c[0] + ',' + c[1]; let r = this.cache.get(k);
+    if (!r) { r = (await this.dec.run({y: new this.ort.Tensor('int64', BigInt64Array.from(c.map(BigInt)), [1, 2])})).decoder_out.data.slice(); if (this.cache.size > 3000) this.cache.clear(); this.cache.set(k, r); }
+    return r;
+  }
+  async encoder(x) {
+    const r = await this.enc.run({x: new this.ort.Tensor('float32', x, [1, T, MEL]), ...this.etats}), e = {}; for (const k in this.etats) e[k] = r['new_' + k];
+    return {e: r.encoder_out, etats: e};
+  }
+  /** Recherche en faisceau sur les n premières sorties. */
+  async chercher(pistes, e, n, tours) {
+    const {Tensor} = this.ort, [, tot, d] = e.dims;
+    for (let i = 0; i < n; i++) {
+      const N = pistes.length, E = new Float32Array(N * d), D = new Float32Array(N * d), f = e.data.subarray(i * d, (i + 1) * d);
+      for (let j = 0; j < N; j++) { E.set(f, j * d); D.set(await this.contexte(pistes[j].c), j * d); }
+      const l = (await this.joi.run({encoder_out: new Tensor('float32', E, [N, d]), decoder_out: new Tensor('float32', D, [N, d])})).logit.data, V = l.length / N, cand = [];
+      for (let j = 0; j < N; j++) {
+        let m = -Infinity, z = 0; const o = j * V; for (let y = 0; y < V; y++) if (l[o + y] > m) m = l[o + y]; for (let y = 0; y < V; y++) z += Math.exp(l[o + y] - m); z = m + Math.log(z);
+        for (let y = 0; y < V; y++) { const p = l[o + y] - z; if (y && p < -7) continue; const q = pistes[j]; if (y === 0 || this.tokens[y] === '<unk>') { cand.push({c: q.c, s: q.s + p, h: q.h, l: q.l, k: q.k}); continue; }
+          let b = 0, x = q.l; if (this.lex) { const r = this.lex.suivre(q.l, this.tokens[y]); b = r.d; x = r.e; }
+          cand.push({c: [q.c[1], y], s: q.s + p + b, h: {y, t: (tours + i * CH / tot) / 100, av: q.h}, l: x, k: q.k + ',' + y}); }
+      }
+      const u = new Map(); for (const c of cand) { const a = u.get(c.k); if (!a) u.set(c.k, c); else { const g = Math.max(a.s, c.s), s = g + Math.log1p(Math.exp(-Math.abs(a.s - c.s))); if (c.s > a.s) u.set(c.k, {...c, s}); else a.s = s; } }
+      pistes = [...u.values()].sort((a, b) => b.s - a.s).slice(0, LARGE);
+    }
+    return pistes;
+  }
+  lire(p) {
+    const l = []; for (let h = p.h; h; h = h.av) l.push(h); const m = [];
+    for (const {y, t} of l.reverse()) { let s = this.tokens[y]; const neuf = s.startsWith('▁'); s = s.replace(/▁/g, ''); if (neuf || !m.length) m.push({m: s, t, f: t}); else { const x = m.at(-1); x.m += s; x.f = t; } }
+    if (this.lex) for (const x of m) x.m = this.lex.graphie(x.m); return m.filter(x => x.m);
+  }
   /** Avance d'un bloc de 1,28 s si les trames sont prêtes. */
   async avancer(tr) {
-    const T = 141, CH = 128; if (tr.fin < this.pos + T) return false;
-    const {Tensor} = this.ort, r = await this.enc.run({x: new Tensor('float32', tr.bloc(this.pos, T), [1, T, MEL]), ...this.etats});
-    for (const k in this.etats) this.etats[k] = r['new_' + k];
-    const e = r.encoder_out, [, n, d] = e.dims; if (!this.sortie) await this.decodeur();
-    for (let i = 0; i < n; i++) {
-      const l = (await this.joi.run({encoder_out: new Tensor('float32', e.data.slice(i * d, (i + 1) * d), [1, d]), decoder_out: this.sortie})).logit.data;
-      let y = 0; for (let k = 1; k < l.length; k++) if (l[k] > l[y]) y = k;
-      if (y !== 0 && this.tokens[y] !== '<unk>') { this.hyp.push(y); const t = (this.pos + i * CH / n) / 100; this.ecrire(this.tokens[y], t); this.dernier = this.pos + i * CH / n; await this.decodeur(); }
-    }
+    if (tr.fin < this.pos + T) return false;
+    const {e, etats} = await this.encoder(tr.bloc(this.pos, T)); this.etats = etats;
+    this.pistes = await this.chercher(this.pistes, e, e.dims[1], this.pos); this.mots = this.lire(this.pistes[0]);
+    if (this.mots.length) this.dernier = Math.max(this.dernier, this.mots.at(-1).f * 100); else this.dernier = Math.max(this.dernier, this.pos - 1000);
     this.pos += CH; return true;
   }
-  ecrire(s, t) { const neuf = s.startsWith('▁'); s = s.replace(/▁/g, ''); if (neuf || !this.mots.length) this.mots.push({m: s, t, f: t}); else { const x = this.mots.at(-1); x.m += s; x.f = t; } }
+  /** Aperçu immédiat du bloc en cours, sans rien valider : le texte s'affiche avant la fin du bloc puis se corrige. */
+  async apercu(tr) {
+    const n = Math.min(T, tr.fin - this.pos); if (n < 34) return null;
+    const x = new Float32Array(T * MEL).fill(-13); x.set(tr.bloc(this.pos, n)); // la suite est remplacée par du silence
+    const {e} = await this.encoder(x), k = Math.min(e.dims[1], Math.floor((n - 6) / CH * e.dims[1]));
+    return this.lire((await this.chercher(this.pistes, e, k, this.pos))[0]);
+  }
   get silence() { return (this.pos - this.dernier) / 100; }
 }
 

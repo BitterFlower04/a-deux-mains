@@ -17,12 +17,12 @@ const enCache = async () => { try { const c = await caches.open(CACHE); return !
 function preparer() {
   if (w) return attente; etape = 'charge';
   return attente = new Promise((ok, ko) => {
-    w = new Worker('ecouteur.js?v=5', {type: 'module'});
+    w = new Worker('ecouteur.js?v=6', {type: 'module'});
     w.onerror = e => { echec(e.message); ko(e); };
     w.onmessage = ({data: d}) => {
       if (d.type === 'progres') { const i = $('#progres i'); if (i) i.style.width = Math.round(d.p * 100) + '%'; $('#offre-t').textContent = `Téléchargement : ${Math.round(d.p * 100)} %`; }
       else if (d.type === 'prepare') $('#offre-t').textContent = 'Préparation…';
-      else if (d.type === 'pret') { etape = 'pret'; $('#offre').hidden = true; ok(); }
+      else if (d.type === 'pret') { etape = 'pret'; envoyerMots(); $('#offre').hidden = true; ok(); }
       else if (d.type === 'phrase') phrase(d);
       else if (d.type === 'fini') { moisson(); }
       else if (d.type === 'lent') { if (d.grave) { arreter(); etape = 'non'; alerte('Cet appareil est trop lent pour l’écoute continue. Appuyez sur Écouter : l’écoute simple prend le relais.'); } else alerte('Appareil un peu lent : les couleurs par voix sont coupées pour garder le texte à l’heure.'); }
@@ -95,7 +95,7 @@ function nommer(v) {
   $('#q-m').hidden = !autres.length; $('#q-m .choix').replaceChildren(...autres.map(x => { const b = el('button', 'puce', nomDe(x)); b.onclick = () => { meme[v] = x; boite.close(); repeindre(); }; return b; })); boite.showModal();
 }
 $('#q-x').onclick = () => boite.close(); boite.onclick = e => { if (e.target === boite) boite.close(); };
-$('#q-f').onsubmit = e => { e.preventDefault(); const n = $('#q-n').value.trim(); if (n) noms[cible] = n; else delete noms[cible]; boite.close(); repeindre(); };
+$('#q-f').onsubmit = e => { e.preventDefault(); const n = $('#q-n').value.trim(); if (n) noms[cible] = n; else delete noms[cible]; boite.close(); repeindre(); envoyerMots(); };
 
 /* ---------- proposition de téléchargement ---------- */
 const offre = el('div'); offre.id = 'offre'; offre.hidden = true;
@@ -115,7 +115,7 @@ window.ecouteLocale = {
     return true;
   },
   arreter() { if (!actif) return; actif = false; essai++; flux?.getTracks().forEach(t => t.stop()); flux = null; noeud?.disconnect(); noeud = null; ctx?.close().catch(() => {}); ctx = null; w?.postMessage({type: 'fin'}); $('nav [data-vue=parler]').classList.remove('direct'); },
-  effacer() { blocs.clear(); noms = {}; meme = {}; w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
+  effacer() { blocs.clear(); noms = {}; meme = {}; envoyerMots(); w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
 };
 function creer() { try { return new AudioContext({sampleRate: 16000}); } catch { return new AudioContext(); } } // créé pendant le toucher, exigé par l'iPhone
 async function demarrer() {
@@ -125,4 +125,9 @@ async function demarrer() {
   actif = ecoute = true; alerte(''); $('#moisson').hidden = true; w.postMessage({type: 'debut', oubli: false}); etat(); garderAllume(); $('nav [data-vue=parler]').classList.add('direct');
   try { await brancher(); } catch (e) { arreter(); alerte(e.name === 'NotAllowedError' ? 'Le micro est bloqué. Autorisez-le dans les réglages du navigateur.' : 'Aucun micro disponible.'); }
 }
+/* ---------- mots à mieux reconnaître : la liste de l'utilisateur et les prénoms des voix ---------- */
+function envoyerMots() { const l = [...$('#lexique').value.split(/[,;\n]+/), ...Object.values(noms)].map(x => x.trim()).filter(x => x.length > 2).slice(0, 150); if (w && etape === 'pret') w.postMessage({type: 'lexique', l: [...new Set(l)]}); }
+$('#lexique').value = lire('lexique', '');
+$('#lexique').oninput = () => { ecrire('lexique', $('#lexique').value); envoyerMots(); };
+
 let connu = false; enCache().then(c => { connu = c; });
