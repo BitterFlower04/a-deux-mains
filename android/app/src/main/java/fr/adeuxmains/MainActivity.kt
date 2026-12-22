@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(u: String?) {}
             override fun onDone(u: String?) = fin(u); @Deprecated("") override fun onError(u: String?) = fin(u); override fun onStop(u: String?, i: Boolean) = fin(u)
-            private fun fin(u: String?) { ecouteur.pause = false; dire(JSONObject().put("type", "parole").put("id", u)) }
+            private fun fin(u: String?) { runOnUiThread { ecouteur.pause = false }; dire(JSONObject().put("type", "parole").put("id", u)) }
         })
         web.loadUrl(SITE)
     }
@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun oublier() = runOnUiThread { ecouteur.oublier() }
         @JavascriptInterface fun lexique(mots: String) { val a = runCatching { JSONArray(mots) }.getOrNull() ?: return; val l = List(a.length()) { a.getString(it) }; runOnUiThread { ecouteur.lexique(l) } }
         @JavascriptInterface fun dire(t: String, id: String) = runOnUiThread { ecouteur.pause = true; if (!ttsPret || tts?.speak(t.take(3900), TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) { ecouteur.pause = false; this@MainActivity.dire(JSONObject().put("type", "parole").put("id", id)) } }
+        @JavascriptInterface fun diagnostic(): String = ecouteur.diagnostic()
+        @JavascriptInterface fun copier(t: String) = runOnUiThread { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("diagnostic", t)) }
         @JavascriptInterface fun taire() = runOnUiThread { tts?.stop(); ecouteur.pause = false }
         @JavascriptInterface fun partager(t: String) = runOnUiThread { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null)) }
         @JavascriptInterface fun partagerFichier(nom: String, t: String) {
@@ -97,7 +99,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() { super.onStop(); if (ecouteur.actif) { relance = ecouteur.moteur; ecouteur.arreter(false) } }
+    override fun onStop() { super.onStop(); if (ecouteur.actif) { relance = ecouteur.voulu; ecouteur.arreter(false) } }
     override fun onStart() { super.onStart(); relance?.let { relance = null; ecouteur.demarrer(it) } }
     override fun onDestroy() { ecouteur.fermer(); tts?.shutdown(); web.destroy(); super.onDestroy() }
 }

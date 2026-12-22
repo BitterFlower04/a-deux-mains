@@ -10,7 +10,7 @@ val copierSite by tasks.registering(Sync::class) {
 android {
     namespace = "fr.adeuxmains"
     compileSdk = 36
-    defaultConfig { applicationId = "fr.adeuxmains"; minSdk = 33; targetSdk = 36; versionCode = 1; versionName = "0.1"; ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "fr.adeuxmains"; minSdk = 33; targetSdk = 36; versionCode = 2; versionName = "0.2"; ndk { abiFilters += "arm64-v8a" } }
     signingConfigs { create("essai") { storeFile = file("../cle-essai.jks"); storePassword = "adeuxmains"; keyAlias = "essai"; keyPassword = "adeuxmains" } }
     buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs["essai"] } }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("actifs"))

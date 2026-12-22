@@ -1,12 +1,14 @@
 package fr.adeuxmains
 
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.*
+import android.provider.Settings
 import android.speech.*
 import android.util.Log
 import org.json.JSONArray
@@ -19,12 +21,32 @@ import kotlin.concurrent.thread
  * (par un tube, en session segmentée qui ne s'arrête qu'à notre demande) et vers le suivi des voix.
  */
 class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit) {
-    enum class Moteur { APPAREIL, LIGNE, MICRO }
+    /** APPAREIL : service vocal du système. GOOGLE : celui de l'appli « Reconnaissance et synthèse vocales ». LIGNE : service par défaut. MICRO : service par défaut, qui ouvre lui-même le micro. */
+    enum class Moteur { APPAREIL, GOOGLE, LIGNE, MICRO }
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile var actif = false; private set
-    @Volatile var pause = false
+    /** Vrai pendant que le téléphone lit une réponse (fil principal). */
+    @Volatile var pause = false; set(v) { val a = field; field = v; if (a != v && actif && moteur == Moteur.MICRO) { if (v) { if (texte.isNotBlank()) publier(texte, true, null); fermerSession() } else ouvrirSession(total) } }
     var moteur = Moteur.APPAREIL; private set
+    var voulu = Moteur.APPAREIL; private set
+    private val restants = ArrayDeque<Moteur>()
+    private var depuisMoteur = 0L; private var paroleMoteur = 0.0; private var entenduMoteur = false
+    @Volatile private var muet = false // un autre service tient le micro : on ne capte que du silence
+
+    /* ---------- journal technique : jamais de paroles dedans ---------- */
+    private val journal = ArrayDeque<String>(); private val t0 = SystemClock.elapsedRealtime()
+    internal fun note(m: String) { Log.i("ecoute", m); synchronized(journal) { journal.addLast("%.1f s  %s".format(java.util.Locale.ROOT, (SystemClock.elapsedRealtime() - t0) / 1000.0, m)); if (journal.size > 70) journal.removeFirst() } }
+    private fun version(p: String) = runCatching { ctx.packageManager.getPackageInfo(p, 0).versionName }.getOrNull() ?: "absent"
+    private fun services() = runCatching { ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0).map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) } }.getOrDefault(emptyList())
+    private val google by lazy { services().firstOrNull { it.packageName == "com.google.android.tts" } }
+    fun diagnostic(): String = buildString {
+        appendLine("À deux mains ${version(ctx.packageName)} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT})")
+        appendLine("Services : " + services().joinToString { it.flattenToShortString() + " " + version(it.packageName) }.ifEmpty { "aucun" })
+        appendLine("Par défaut : " + (runCatching { Settings.Secure.getString(ctx.contentResolver, "voice_recognition_service") }.getOrNull() ?: "inconnu"))
+        appendLine("Sur l'appareil : " + SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx) + " · demandé $voulu · utilisé $moteur")
+        synchronized(journal) { journal.forEach { appendLine(it) } }
+    }
     private var lexique = listOf<String>()
 
     // horloge commune : nombre d'échantillons captés
@@ -48,18 +70,27 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
     fun lexique(l: List<String>) { lexique = l.take(100) }
 
     fun demarrer(m: Moteur) { // fil principal
-        arreter(false); actif = true; pause = false; echecs = 0; moteur = m; vus.clear(); texte = ""; apresFinal = total
-        if (m == Moteur.APPAREIL && !SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)) moteur = Moteur.LIGNE
-        if (moteur == Moteur.LIGNE && !SpeechRecognizer.isRecognitionAvailable(ctx)) { actif = false; erreur("Aucun moteur vocal trouvé. Installez ou activez « Reconnaissance et synthèse vocales de Google » depuis le Play Store."); return }
-        if (moteur != Moteur.MICRO && !ouvrirMicro()) { actif = false; erreur("Le micro est déjà utilisé par une autre appli."); return }
-        etat("demarre"); if (moteur == Moteur.APPAREIL) verifierLangue() else ouvrirSession(total)
-        main.postDelayed(::surveiller, 1000)
+        arreter(false); pause = false; actif = true; vus.clear(); texte = ""; apresFinal = total; voulu = m; note("demande $m")
+        restants.clear(); restants += when (m) { Moteur.MICRO -> listOf(Moteur.MICRO); Moteur.LIGNE -> listOf(Moteur.LIGNE, Moteur.APPAREIL, Moteur.GOOGLE, Moteur.MICRO); else -> listOf(Moteur.APPAREIL, Moteur.GOOGLE, Moteur.LIGNE, Moteur.MICRO) }
+        if (!ouvrirMicro() && m != Moteur.MICRO) { actif = false; erreur("Le micro est déjà utilisé par une autre appli."); return }
+        etat("demarre"); main.postDelayed(::surveiller, 1000); moteurSuivant(total)
     }
+
+    private fun existe(m: Moteur) = when (m) { Moteur.APPAREIL -> SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx); Moteur.GOOGLE -> google != null; else -> SpeechRecognizer.isRecognitionAvailable(ctx) }
+    private fun creer(m: Moteur) = when (m) { Moteur.APPAREIL -> SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx); Moteur.GOOGLE -> SpeechRecognizer.createSpeechRecognizer(ctx, google); else -> SpeechRecognizer.createSpeechRecognizer(ctx) }
+
+    /** Passe au premier moteur restant présent sur ce téléphone. */
+    private fun moteurSuivant(depuis: Long) {
+        fermerSession(); var m = restants.removeFirstOrNull(); while (m != null && !existe(m)) { note("$m absent"); m = restants.removeFirstOrNull() }
+        if (m == null) { note("plus aucun moteur"); arreter(false); erreur("Aucun moteur vocal ne répond. Mettez à jour « Reconnaissance et synthèse vocales de Google » dans le Play Store, puis envoyez le diagnostic (onglet Plus)."); return }
+        utiliser(m); note("essai $m"); etat("moteur"); if (m == Moteur.APPAREIL || m == Moteur.GOOGLE) verifierLangue(m, depuis) else ouvrirSession(depuis)
+    }
+    private fun utiliser(m: Moteur) { moteur = m; echecs = 0; depuisMoteur = SystemClock.elapsedRealtime(); paroleMoteur = voix?.parole ?: 0.0; entenduMoteur = false }
 
     fun arreter(prevenir: Boolean = true) {
         val etait = actif; actif = false; main.removeCallbacksAndMessages(null)
         if (etait && texte.isNotBlank()) publier(texte, true, null)
-        fermerSession(); micro?.let { runCatching { it.stop() }; it.release() }; micro = null; fileVoix.offer(ShortArray(0))
+        fermerSession(); fermerMicro()
         if (etait && prevenir) etat("arrete")
     }
 
@@ -76,8 +107,10 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
         micro = r
         thread(name = "micro", priority = Thread.MAX_PRIORITY) {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            var tour = 0; muet = false
             while (micro === r) {
                 val b = ShortArray(800); val n = r.read(b, 0, b.size); if (n <= 0) { if (micro !== r) break; Thread.sleep(20); continue }
+                if (n > 0 && ++tour % 10 == 0) { val z = runCatching { r.activeRecordingConfiguration?.isClientSilenced }.getOrNull() == true; if (z != muet) { muet = z; note(if (z) "micro de l'appli coupé par un autre service" else "micro de l'appli rétabli"); main.post { if (actif) etat("couleurs") } } }
                 if (pause) continue // le téléphone parle : on ne s'écoute pas soi-même
                 recevoir(if (n == b.size) b else b.copyOf(n))
             }
@@ -108,42 +141,62 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
                     var bouge = false; while (v.avancer(t)) bouge = true
                     if (bouge) main.post(::revoir)
                 }
-            } catch (e: Throwable) { Log.w("voix", e); main.post { etat("sansvoix") } }
+            } catch (e: Throwable) { note("couleurs impossibles (${e.javaClass.simpleName})"); main.post { etat("sansvoix") } }
         }
     }
     @Volatile private var decalage = 0.0
 
     /* ---------- moteur vocal ---------- */
-    private fun intention() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun intention(simple: Boolean = false) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
+        if (simple) return@apply // certains services refusent les options récentes
         putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
         putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         if (lexique.isNotEmpty()) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(lexique))
         if (Build.VERSION.SDK_INT >= 34) putExtra(RecognizerIntent.EXTRA_REQUEST_WORD_TIMING, true)
-        putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
     }
 
-    private fun verifierLangue() {
-        val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx); var repondu = false
-        fun suite(ok: Boolean) { if (repondu) return; repondu = true; r.destroy(); if (!actif) return; if (!ok) { moteur = Moteur.LIGNE; etat("ligne") }; ouvrirSession(apresFinal) }
-        main.postDelayed({ suite(true) }, 2500)
+    private fun verifierLangue(m: Moteur, depuis: Long) {
+        val r = creer(m); var repondu = false; var garde = false
+        fun suite(ok: Boolean, pourquoi: String) { if (repondu) return; repondu = true; note("$m français : $pourquoi"); if (!garde) r.destroy(); if (!actif || moteur != m) return; if (ok) ouvrirSession(depuis) else moteurSuivant(depuis) }
+        main.postDelayed({ suite(true, "pas de réponse, on essaie") }, 3000)
         try {
-            r.checkRecognitionSupport(intention(), ctx.mainExecutor, object : RecognitionSupportCallback {
+            r.checkRecognitionSupport(intention(true), ctx.mainExecutor, object : RecognitionSupportCallback {
                 override fun onSupportResult(s: RecognitionSupport) {
-                    fun a(l: List<String>) = l.any { it.startsWith("fr", true) }
-                    if (a(s.installedOnDeviceLanguages)) return suite(true)
-                    if (a(s.supportedOnDeviceLanguages) || a(s.pendingOnDeviceLanguages)) { if (!repondu) { r.triggerModelDownload(intention()); etat("telecharge") } }
-                    suite(false)
+                    if (repondu) return; fun a(l: List<String>) = l.any { it.startsWith("fr", true) }
+                    if (a(s.installedOnDeviceLanguages)) return suite(true, "installé")
+                    if (a(s.supportedOnDeviceLanguages) || a(s.pendingOnDeviceLanguages)) { garde = telecharger(r, m); return suite(false, "à télécharger") }
+                    if (a(s.onlineLanguages)) return suite(true, "en ligne")
+                    suite(false, "non proposé (${s.supportedOnDeviceLanguages.size} langues)")
                 }
-                override fun onError(e: Int) = suite(true)
+                override fun onError(e: Int) = suite(true, "vérification impossible ($e), on essaie")
             })
-        } catch (e: Exception) { suite(true) }
+        } catch (e: Exception) { suite(true, "vérification refusée (${e.javaClass.simpleName}), on essaie") }
+    }
+
+    /** Le service doit rester ouvert pendant le téléchargement, sinon Android l'abandonne. */
+    private var enRoute: SpeechRecognizer? = null
+    private fun telecharger(r: SpeechRecognizer, m: Moteur): Boolean {
+        if (enRoute != null) return false
+        enRoute = r; etat("telecharge"); fun fin() { if (enRoute === r) enRoute = null; r.destroy() }
+        try {
+            if (Build.VERSION.SDK_INT < 34) { r.triggerModelDownload(intention(true)); Handler(Looper.getMainLooper()).postDelayed(::fin, 120000) }
+            else r.triggerModelDownload(intention(true), ctx.mainExecutor, object : ModelDownloadListener {
+                private var dernier = -1
+                override fun onProgress(p: Int) { if (p / 10 != dernier) { dernier = p / 10; note("téléchargement $p %"); dire(JSONObject().put("type", "etat").put("e", "progres").put("p", p)) } }
+                override fun onScheduled() { note("téléchargement programmé par Android"); etat("programme"); fin() }
+                override fun onError(e: Int) { note("téléchargement refusé ($e)"); etat("echec"); fin() }
+                override fun onSuccess() { note("français téléchargé"); fin(); etat("telechargefini"); if (actif && (voulu == Moteur.APPAREIL || voulu == Moteur.GOOGLE)) demarrer(voulu) }
+            })
+        } catch (e: Exception) { note("téléchargement impossible (${e.javaClass.simpleName})"); etat("echec"); enRoute = null; return false }
+        return true
     }
 
     private fun ouvrirSession(depuis: Long) {
-        if (!actif) return
-        fermerSession(); val s: Session; val i = intention()
+        if (!actif || pause && moteur == Moteur.MICRO) return
+        fermerSession(); val s: Session; val simple = echecs >= 2; val i = intention(simple); if (echecs > 0) note("$moteur nouvel essai" + if (simple) " sans options" else "")
         synchronized(anneau) { // le son capté pendant le redémarrage est rejoué : rien n'est perdu
             val d = depuis.coerceIn(maxOf(0, total - anneau.size), total); s = Session(d, moteur)
             if (moteur != Moteur.MICRO && total > d) s.file.offer(ShortArray((total - d).toInt()) { k -> anneau[((d + k) % anneau.size).toInt()] })
@@ -159,33 +212,30 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
                 try { ParcelFileDescriptor.AutoCloseOutputStream(ecrire).use { o -> while (!s.close) { val x = s.file.take(); if (x.isEmpty()) break; val b = ByteArray(x.size * 2); for (k in x.indices) { b[2 * k] = x[k].toByte(); b[2 * k + 1] = (x[k].toInt() shr 8).toByte() }; o.write(b) } } } catch (_: java.io.IOException) {}
             }
         }
-        val r = if (moteur == Moteur.APPAREIL) SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) else SpeechRecognizer.createSpeechRecognizer(ctx)
-        s.rec = r; val o = Oreille(s); oreille = o; r.setRecognitionListener(o); try { r.startListening(i) } catch (e: Exception) { Log.w("ecoute", e); main.postDelayed({ if (session === s) suivante(s, true) }, 500) }
+        val r = creer(moteur)
+        s.rec = r; val o = Oreille(s); oreille = o; r.setRecognitionListener(o); try { r.startListening(i) } catch (e: Exception) { note("démarrage refusé (${e.javaClass.simpleName})"); main.postDelayed({ if (session === s) suivante(s, true) }, 500) }
     }
 
     private fun fermerSession() { val s = session ?: return; session = null; s.close = true; s.file.offer(ShortArray(0)); s.rec?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }; runCatching { s.lecture?.close() } }
 
     /** Enchaîne sur une nouvelle session, sans trou. */
-    private fun suivante(s: Session, echec: Boolean) {
+    private fun suivante(s: Session, echec: Boolean, silence: Boolean = false) {
         if (session !== s || !actif) return
         if (texte.isNotBlank()) { publier(texte, true, null); apresFinal = total }
-        val court = SystemClock.elapsedRealtime() - s.ne < 1500; echecs = if (echec && court && !s.entendu) echecs + 1 else 0
-        if (echecs >= 4 && !changerMoteur()) return
+        val court = SystemClock.elapsedRealtime() - s.ne < 1500; echecs = if (echec && !s.entendu && (court || !entenduMoteur && !silence)) echecs + 1 else if (silence) echecs else 0
+        if (echecs >= 4) return moteurSuivant(maxOf(apresFinal, total - 16000 * 8))
         val d = maxOf(apresFinal, total - 16000 * 8); fermerSession(); main.postDelayed({ ouvrirSession(d) }, if (echecs == 0) 30L else 250L * echecs)
-    }
-
-    private fun changerMoteur(): Boolean {
-        echecs = 0
-        moteur = when (moteur) { Moteur.APPAREIL -> Moteur.LIGNE; Moteur.LIGNE -> { val m = micro; micro = null; m?.let { runCatching { it.stop() }; it.release() }; fileVoix.offer(ShortArray(0)); Moteur.MICRO }; Moteur.MICRO -> { arreter(false); erreur("Le moteur vocal du téléphone ne répond pas. Vérifiez que « Reconnaissance et synthèse vocales de Google » est à jour."); return false } }
-        etat(if (moteur == Moteur.LIGNE) "ligne" else "micro"); return true
     }
 
     /** Si on entend parler mais que rien n'est transcrit, ce moteur ignore notre son : on passe au suivant. */
     private fun surveiller() {
-        if (!actif) return
-        session?.let { s -> val v = voix; if (!s.entendu && s.moteur != Moteur.MICRO && v != null && v.parole - s.parole0 > 7 && SystemClock.elapsedRealtime() - s.ne > 9000 && changerMoteur()) ouvrirSession(total - 16000 * 8) }
-        main.postDelayed(::surveiller, 1000)
+        if (!actif) return; main.postDelayed(::surveiller, 1000)
+        val v = voix ?: return; if (session == null || entenduMoteur || v.parole - paroleMoteur < 7 || SystemClock.elapsedRealtime() - depuisMoteur < 12000) return
+        if (moteur != Moteur.MICRO) { note("$moteur : rien d'écrit après 7 s de parole"); moteurSuivant(total - 16000 * 8) }
+        else if (micro != null) { note("MICRO : rien d'écrit, on lui laisse le micro seul"); fermerMicro(); utiliser(Moteur.MICRO); etat("couleurs"); ouvrirSession(total) }
     }
+    private fun fermerMicro() { val m = micro; micro = null; m?.let { runCatching { it.stop() }; it.release() }; fileVoix.offer(ShortArray(0)) }
+    private fun entendu(s: Session) { s.entendu = true; if (!entenduMoteur) { entenduMoteur = true; note("$moteur écrit"); etat("ecrit") } }
 
     private inner class Oreille(val s: Session) : RecognitionListener {
         private fun ok() = session === s && actif
@@ -193,17 +243,16 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
             val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
             return if (s.acquis.length > 12 && t.startsWith(s.acquis, true)) t.substring(s.acquis.length).trim() else t
         }
-        override fun onPartialResults(b: Bundle?) { if (!ok()) return; val t = (premier(b) + " " + b?.getStringArrayList("android.speech.extra.UNSTABLE_TEXT")?.firstOrNull().orEmpty()).trim(); if (t.isEmpty()) return; s.entendu = true; texte = t; publier(t, false, null) }
-        override fun onSegmentResults(b: Bundle) { if (!ok()) return; val t = premier(b).ifEmpty { texte }; if (t.isNotEmpty()) { s.entendu = true; publier(t, true, b); s.acquis = (s.acquis + " " + t).trim() }; apresFinal = total }
-        override fun onResults(b: Bundle?) { if (!ok()) return; val t = premier(b).ifEmpty { texte }; if (t.isNotEmpty()) { s.entendu = true; publier(t, true, b); apresFinal = total }; suivante(s, false) }
+        override fun onPartialResults(b: Bundle?) { if (!ok()) return; val t = (premier(b) + " " + b?.getStringArrayList("android.speech.extra.UNSTABLE_TEXT")?.firstOrNull().orEmpty()).trim(); if (t.isEmpty()) return; entendu(s); texte = t; publier(t, false, null) }
+        override fun onSegmentResults(b: Bundle) { if (!ok()) return; val t = premier(b).ifEmpty { texte }; if (t.isNotEmpty()) { entendu(s); publier(t, true, b); s.acquis = (s.acquis + " " + t).trim() }; apresFinal = total }
+        override fun onResults(b: Bundle?) { if (!ok()) return; val t = premier(b).ifEmpty { texte }; if (t.isNotEmpty()) { entendu(s); publier(t, true, b); apresFinal = total }; suivante(s, false) }
         override fun onEndOfSegmentedSession() { if (ok()) suivante(s, false) }
         override fun onError(e: Int) {
-            if (!ok()) return; Log.w("ecoute", "erreur $e, moteur $moteur")
+            if (!ok()) return; note("$moteur erreur $e")
             when (e) {
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { if (++echecs > 2) { if (changerMoteur()) suivante(s, false) } else suivante(s, true) }
-                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> { if (moteur == Moteur.APPAREIL && e == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) runCatching { s.rec?.triggerModelDownload(intention()) }; if (changerMoteur()) suivante(s, false) }
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> { val m = moteur; if (e == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE && m != Moteur.MICRO && enRoute == null) { val r = creer(m); if (!telecharger(r, m)) r.destroy() }; moteurSuivant(maxOf(apresFinal, total - 16000 * 8)) }
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> { etat("reseau"); suivante(s, true) }
-                else -> suivante(s, true)
+                else -> suivante(s, true, e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == SpeechRecognizer.ERROR_NO_MATCH)
             }
         }
         override fun onReadyForSpeech(p: Bundle?) { if (ok()) etat("pret") }
@@ -234,12 +283,12 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
         return m.mapIndexed { i, x -> Mot(x, h[i], h[i] + .2) }
     }
 
-    private fun attribuer(m: List<Mot>): List<Int?> { val v = voix ?: return m.map { null }; if (moteur == Moteur.MICRO) return m.map { null }; val d = decalage; return v.attribuer(m.map { Mot(it.m, it.t - d, it.f - d) }) }
+    private fun attribuer(m: List<Mot>): List<Int?> { val v = voix ?: return m.map { null }; if (micro == null || muet) return m.map { null }; val d = decalage; return v.attribuer(m.map { Mot(it.m, it.t - d, it.f - d) }) }
     private fun envoyer(i: Int, m: List<Mot>, v: List<Int?>, fini: Boolean) { val a = JSONArray(); m.forEachIndexed { k, x -> a.put(JSONArray().put(x.m).put(v[k] ?: JSONObject.NULL)) }; dire(JSONObject().put("type", "phrase").put("id", i).put("mots", a).put("fini", fini)) }
     private fun revoir() { // une voix reconnue après coup recolore les phrases récentes
         if (!actif) return; if (texte.isNotBlank() && enCours.isNotEmpty()) envoyer(id, enCours, attribuer(enCours), false)
         for (p in dernieres) { val v = attribuer(p.mots); if (v.toString() != p.cle) { p.cle = v.toString(); envoyer(p.id, p.mots, v, true) } }
     }
-    private fun etat(e: String) = dire(JSONObject().put("type", "etat").put("e", e).put("moteur", moteur.name))
+    private fun etat(e: String) = dire(JSONObject().put("type", "etat").put("e", e).put("moteur", moteur.name).put("couleurs", micro != null && !muet))
     private fun erreur(m: String) = dire(JSONObject().put("type", "erreur").put("m", m))
 }
