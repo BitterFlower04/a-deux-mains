@@ -31,13 +31,14 @@ jobs:
           echo "== simulateur"; xcodebuild -project ADeuxMains.xcodeproj -scheme ADeuxMains -configuration Debug -derivedDataPath dd -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build | E
           A=dd/Build/Products/Debug-iphonesimulator/ADeuxMains.app
           if [ -d $A ]; then
-            S=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $S; xcrun simctl bootstatus $S -b | tail -1; xcrun simctl install $S $A; for p in microphone camera; do xcrun simctl privacy $S grant $p fr.adeuxmains.app; done
-            vue() { SIMCTL_CHILD_ESSAI_JS="$2" xcrun simctl launch --console-pty --terminate-running-process $S fr.adeuxmains.app > ../sortie/$1.txt 2>&1 & sleep ${3:-9}; xcrun simctl io $S screenshot ../sortie/$1.png; }
+            S=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $S; xcrun simctl bootstatus $S -b | tail -1; sleep 45; xcrun simctl install $S $A; for p in microphone camera; do xcrun simctl privacy $S grant $p fr.adeuxmains.app; done
+            vue() { SIMCTL_CHILD_ESSAI_JS="$2" xcrun simctl launch --console-pty --terminate-running-process $S fr.adeuxmains.app > ../sortie/$1.txt 2>&1 & for i in 1 2 3; do sleep ${3:-12}; xcrun simctl io $S screenshot ../sortie/$1-$i.png 2>/dev/null; echo "$1-$i $(date +%T) vivant: $(xcrun simctl spawn $S launchctl list | grep -c adeuxmains)"; done; }
             vue parler "" 14
-            vue ecoute "document.querySelector('#micro').click()" 40
+            vue ecoute "document.querySelector('#micro').click()" 15
             vue plus "document.querySelector('[data-vue=avis]').click()"
-            vue signer "document.querySelector('[data-vue=signe],[data-vue=video],nav button:nth-child(2)').click()" 20
-            tail -n 5 ../sortie/*.txt | grep -v "^$" | cut -c1-300 | head -60
+            vue signer "document.querySelector('[data-vue=signe],[data-vue=video],nav button:nth-child(2)').click()"
+            for f in $(ls -t ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -6); do echo "PLANTAGE $f"; done; for f in $(ls ~/Library/Logs/DiagnosticReports/ADeuxMains*.ips 2>/dev/null | head -2); do cp $f ../sortie/; done
+            tail -n 12 ../sortie/[pes]*.txt | grep -v "^$" | cut -c1-300 | head -60
           fi
       - name: Déposer le résultat
         if: always()
