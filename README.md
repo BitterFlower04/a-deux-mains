@@ -23,3 +23,10 @@ Transcription : [Kroko ASR](https://huggingface.co/Banafo/Kroko-ASR), modèle co
 - Tester : `gradle :app:testReleaseUnitTest`
 - `cle-essai.jks` est une clé d'essai, à garder pour que les mises à jour s'installent par-dessus. Ne pas l'utiliser pour le Play Store.
 - Augmenter `versionCode` à chaque version.
+
+## Appli iPhone
+
+`ios/` : appli Swift (iOS 17 et plus) qui embarque le site. iOS 26 et plus : SpeechAnalyzer, sur l'appareil. Avant : SFSpeechRecognizer.
+
+- Fabriquer : pousser la branche `iphone`. La tâche GitHub `iPhone` compile sur un Mac, essaie le moteur d'Apple et les voix, puis dépose l'appli non signée dans une branche `iphone-sortie-…`.
+- Installer : signer `public/telecharger/a-deux-mains.ipa` avec Sideloadly et un compte Apple (valable 7 jours avec un compte gratuit).

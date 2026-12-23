@@ -1,4 +1,34 @@
 {
-  "framework": null, "buildCommand": "", "installCommand": "", "outputDirectory": "public",
-  "headers": [{"source": "/telecharger/(.*).apk", "headers": [{"key": "Content-Type", "value": "application/vnd.android.package-archive"}, {"key": "Content-Disposition", "value": "attachment; filename=a-deux-mains.apk"}]}]
+  "framework": null,
+  "buildCommand": "",
+  "installCommand": "",
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/telecharger/(.*).apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=a-deux-mains.apk"
+        }
+      ]
+    },
+    {
+      "source": "/telecharger/(.*).ipa",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/octet-stream"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=a-deux-mains.ipa"
+        }
+      ]
+    }
+  ]
 }
