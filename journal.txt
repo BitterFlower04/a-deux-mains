@@ -1,0 +1,103 @@
+ProductName:		macOS
+ProductVersion:		27.0.1
+BuildVersion:		26A434
+Xcode 27.3
+Build version 27C47
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_golden_gate.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 10MB
+ort.zip: OK
+/Applications/Xcode_27.3_Release_Candidate.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/install_name_tool: warning: changes being made to the file will invalidate the code signature in: Vendeur/mac/libonnxruntime.dylib
+Vendeur/mac/libonnxruntime.dylib: replacing existing signature
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/a-deux-mains/a-deux-mains/ios/ADeuxMains.xcodeproj
+== essai Mac
+2026-12-23 10:37:24.768 xcodebuild[1744:8344] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+** BUILD SUCCEEDED **
+T0 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942
+T150 -8.629 -7.627 -4.031 -3.613 -3.671 -4.686 -4.452 -2.115 -7.456 -8.312 -9.724 -7.376 -7.047 -7.332 -7.085 -7.885 -7.810 -7.449
+E100 0.006 -0.052 0.002 -0.013 -0.031 -0.107 -0.033 0.010 0.143 -0.016 ms 44.342041015625
+E400 -0.026 -0.037 -0.058 -0.000 -0.002 -0.026 0.024 0.007 0.085 -0.024
+profil lea 30 fenêtres, netteté 1.0
+profil paul 30 fenêtres, netteté 1.0
+voix 3 [0: "lea", 1: "paul"]
+chronologie lllllllllllpppppppppppppp???????????????llpllllllllllllllll
+VOIX OK
+SpeechTranscriber disponible false langue fr_FR
+téléchargement 0 %
+téléchargement 100 %
+ÉCHEC SFSpeechErrorDomain 1 Error Domain=SFSpeechErrorDomain Code=1 "assistant.fr_FR asset unavailable after attempted download, final state: Not Installing" UserInfo={NSLocalizedDescription=assistant.fr_FR asset unavailable after attempted download, final state: Not Installing}
+SpeechTranscriber disponible false langue fr_FR
+téléchargement 0 %
+téléchargement 100 %
+ÉCHEC SFSpeechErrorDomain 1 Error Domain=SFSpeechErrorDomain Code=1 "assistant.fr_FR asset unavailable after attempted download, final state: Not Installing" UserInfo={NSLocalizedDescription=assistant.fr_FR asset unavailable after attempted download, final state: Not Installing}
+FIN
+code 0
+essai fini
+== iPhone
+2026-12-23 10:38:13.882 xcodebuild[2811:11790] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+2026-12-23 10:38:13.917 xcodebuild[2811:11790] [MT] IDESchemeActionsInvocationRecord: Device <DVTiPhonePlaceholder: 0x76ea587e80 (Any iOS Device | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+** BUILD SUCCEEDED **
+total 76104
+drwxr-xr-x   4 runner  staff       128 Dec 23 10:38 .
+drwxr-xr-x  11 runner  staff       352 Dec 23 10:36 ..
+-rw-r--r--   1 runner  staff  38747310 Dec 23 10:38 a-deux-mains.ipa
+-rw-r--r--   1 runner  staff      2814 Dec 23 10:38 journal.txt
+Payload
+Payload/ADeuxMains.app
+Payload/ADeuxMains.app/ADeuxMains
+Payload/ADeuxMains.app/AppIcon60x60@2x.png
+Payload/ADeuxMains.app/Assets.car
+Payload/ADeuxMains.app/AppIcon76x76@2x~ipad.png
+Payload/ADeuxMains.app/voix.onnx
+Payload/ADeuxMains.app/site
+Payload/ADeuxMains.app/site/ecouteur.js
+Payload/ADeuxMains.app/site/index.html
+Payload/ADeuxMains.app/site/moteur.js
+Payload/ADeuxMains.app/site/icone-512.png
+Payload/ADeuxMains.app/site/dico.js
+Payload/ADeuxMains.app/site/signer.js
+Payload/ADeuxMains.app/site/icone-180.png
+Payload/ADeuxMains.app/site/ecoute.js
+Payload/ADeuxMains.app/site/manifest.webmanifest
+Payload/ADeuxMains.app/site/lsf
+Payload/ADeuxMains.app/site/icone-192.png
+Payload/ADeuxMains.app/Info.plist
+Payload/ADeuxMains.app/PkgInfo
+== simulateur
+2026-12-23 10:38:49.183 xcodebuild[4043:15083] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+2026-12-23 10:38:49.220 xcodebuild[4043:15083] [MT] IDESchemeActionsInvocationRecord: Device <DVTiOSDeviceSimulatorPlaceholder: 0x7cf6583700 (Any iOS Simulator Device | undefined_arch)> is missing operatingSystemVersion, operatingSystemVersionWithBuildNumber.
+** BUILD SUCCEEDED **
+
+parler-1 10:45:03 vivant: 1
+parler-2 10:45:38 vivant: 1
+parler-3 10:46:25 vivant: 1
+ecoute-1 10:50:57 vivant: 1
+ecoute-2 10:51:26 vivant: 1
+ecoute-3 10:51:46 vivant: 1
+plus-1 10:55:33 vivant: 1
+plus-2 10:55:51 vivant: 1
+plus-3 10:56:34 vivant: 1
+signer-1 10:56:52 vivant: 1
+signer-2 10:57:08 vivant: 1
+signer-3 10:57:27 vivant: 1
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/SettingsSearchReindexService-2026-12-23-105716.ips
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/intelligencetasksd-2026-12-23-105533.ips
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/intelligencetasksd-2026-12-23-105532.ips
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/intelligencetasksd-2026-12-23-105136.ips
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/intelligencetasksd-2026-12-23-105128.ips
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/intelligencetasksd-2026-12-23-105104.ips
+==> ../sortie/ecoute.txt <==
+ecoute 4.5 s  demande APPAREIL
+ecoute 41.7 s  nouveau moteur : aucun format de son accepté
+fr.adeuxmains.app: 10961
+==> ../sortie/parler.txt <==
+fr.adeuxmains.app: 6972
+==> ../sortie/plus.txt <==
+fr.adeuxmains.app: 14473
+==> ../sortie/signer.txt <==
