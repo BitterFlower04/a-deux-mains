@@ -27,4 +27,4 @@ targets:
     type: tool
     platform: macOS
     sources: [Essais/main.swift, Sources/Voix.swift, Sources/Empreinte.swift, Sources/ort, Sources/Moteurs.swift]
-    dependencies: [{framework: Vendeur/onnxruntime.xcframework, embed: false}, {sdk: CoreML.framework}, {sdk: libc++.tbd}]
+    settings: {base: {OTHER_LDFLAGS: "-L$(SRCROOT)/Vendeur/mac -lonnxruntime", LD_RUNPATH_SEARCH_PATHS: "$(SRCROOT)/Vendeur/mac"}}
