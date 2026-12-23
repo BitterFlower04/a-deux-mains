@@ -18,6 +18,8 @@ jobs:
           X=$(ls -d /Applications/Xcode_2[67]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           sw_vers; xcodebuild -version; which xcodegen || brew install xcodegen
           mkdir -p Ressources/site; rsync -a --exclude telecharger --exclude modeles ../public/ Ressources/site/
+          for v in 1.24.2 1.20.0; do curl -fsSL -o ort.zip https://download.onnxruntime.ai/pod-archive-onnxruntime-c-$v.zip && break; done; shasum -a 256 ort.zip
+          mkdir -p Vendeur && unzip -q ort.zip -d Vendeur; ls Vendeur Vendeur/Headers Vendeur/*.xcframework
           xcodegen generate
           E() { grep -E "error:|warning: .*(unused|never)|BUILD (SUCCEEDED|FAILED)|fatal" | sort -u | head -60; }
           echo "== essai Mac"; xcodebuild -project ADeuxMains.xcodeproj -scheme Essai -configuration Release -derivedDataPath dd -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- build | E

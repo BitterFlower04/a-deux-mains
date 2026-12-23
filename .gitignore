@@ -8,3 +8,5 @@ ios/*.xcodeproj
 ios/dd/
 ios/Payload/
 sortie/
+ios/Vendeur/
+ios/ort.zip
