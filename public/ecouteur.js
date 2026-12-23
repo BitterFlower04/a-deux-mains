@@ -1,7 +1,7 @@
 /* Travailleur d'écoute : reçoit le son, renvoie les phrases avec la voix de chaque mot. */
-import {Trames, Transcripteur, Voix, attribuer, empreinte} from './moteur.js?v=6';
+import {Trames, Transcripteur, Voix, attribuer, empreinte, resumer} from './moteur.js?v=8';
 const CACHE = 'adm-modeles-1', F = {enc: ['modeles/fr-encoder.onnx', 70092599], dec: ['modeles/fr-decoder.onnx', 617488], joi: ['modeles/fr-joiner.onnx', 336817], tok: ['modeles/fr-tokens.txt', 5415], voix: ['modeles/voix.onnx', 29281675]};
-let ort, M = null, tr, tx, vx, file = [], occupe = false, recu = 0, id = 0, avant = [], decal = 0, voixActive = true, finir = null, envoi = '', lexique = [], vus = [], prochain = 0, coutBloc = 0, coutVu = 0;
+let ort, M = null, tr, tx, vx, file = [], occupe = false, recu = 0, id = 0, avant = [], decal = 0, voixActive = true, finir = null, envoi = '', lexique = [], vus = [], prochain = 0, coutBloc = 0, coutVu = 0, profils = [], retenir = new Set(), apprend = false, vieux = null;
 const total = Object.values(F).reduce((a, f) => a + f[1], 0);
 async function charger(ORT) {
   const cache = await caches.open(CACHE).catch(() => null), B = {}; let fait = 0;
@@ -21,7 +21,13 @@ async function charger(ORT) {
   M.tok = Object.fromEntries(new TextDecoder().decode(B.tok).trim().split('\n').map(l => { const i = l.lastIndexOf(' '); return [l.slice(i + 1), l.slice(0, i)]; }));
   neuf(true); postMessage({type: 'pret'});
 }
-function neuf(oubli) { tr = new Trames(); tx = new Transcripteur(ort, M.enc, M.dec, M.joi, M.tok, lexique); vus = []; prochain = 0; const l = vx?.locs; vx = new Voix((t, a, n) => empreinte(ort, M.voix, t, a, n)); if (!oubli && l) vx.locs = l; file = []; recu = 0; avant = []; envoi = ''; }
+function neuf(oubli) { tr = new Trames(); tx = new Transcripteur(ort, M.enc, M.dec, M.joi, M.tok, lexique); vus = []; prochain = 0; const l = vx?.locs; vx = new Voix((t, a, n) => empreinte(ort, M.voix, t, a, n)); if (!oubli && l) vx.locs = l; else retenir.clear(); vx.connue = (v, p) => postMessage({type: 'connue', v, p}); vx.enregistrees(profils); file = []; recu = 0; avant = []; envoi = ''; }
+function apprentissage() {
+  if (!vx?.collecte) vieux = vx;
+  tr = new Trames(); vx = new Voix((t, a, n) => empreinte(ort, M.voix, t, a, n), {pas: 40}); file = []; vx.collecte = []; apprend = true;
+  vx.recolte = n => { postMessage({type: 'apprend', p: Math.min(1, n / 30)}); if (n >= 30 && apprend) { apprend = false; postMessage({type: 'empreinte', v: -1, ...resumer(vx.collecte)}); } };
+}
+const surVoix = () => { for (const v of retenir) { const l = vx?.locs[v]; if (l?.n >= 20) { retenir.delete(v); postMessage({type: 'empreinte', v, e: Array.from(l.c, x => Math.round(x * 1e4)), net: 1}); } } };
 function publier(fini) {
   const w = fini ? tx.mots : vus, v = attribuer(w, vx), l = w.map((m, i) => [m.m, v[i]]), cle = id + JSON.stringify(l) + fini;
   if (l.length && cle !== envoi) { envoi = cle; postMessage({type: 'phrase', id, mots: l, fini}); }
@@ -33,7 +39,7 @@ async function tourner() {
   if (occupe || !M) return; occupe = true;
   try {
     while (file.length || finir) {
-      if (file.length) { const lot = file; file = []; for (const x of lot) tr.ajouter(x); } else if (finir) { tr.ajouter(new Float32Array(16000 * 2.6)); }
+      if (file.length) { const lot = file; file = []; for (const x of lot) tr.ajouter(x); if (vx.collecte) { while (apprend && await vx.avancer(tr)); continue; } } else if (finir) { tr.ajouter(new Float32Array(16000 * 2.6)); }
       const retard = (recu - tx.pos * 160) / 16000; if (retard > 6 && voixActive) { voixActive = false; postMessage({type: 'lent', grave: false}); } if (retard > 20) { postMessage({type: 'lent', grave: true}); file = []; break; }
       let bouge = false; if (voixActive) while (await vx.avancer(tr)) bouge = true;
       for (;;) { const t0 = performance.now(); if (!await tx.avancer(tr)) break; coutBloc = coutBloc ? coutBloc * .7 + (performance.now() - t0) * .3 : performance.now() - t0; vus = tx.mots; prochain = 0; const n = tx.mots.length; publier(n && (tx.silence > 1.1 || (n > 28 && /[.!?…]$/.test(tx.mots.at(-1).m)) || n > 60)); }
@@ -42,7 +48,7 @@ async function tourner() {
         const t0 = performance.now(), m = await tx.apercu(tr), c = performance.now() - t0; coutVu = coutVu ? coutVu * .7 + c * .3 : c; prochain = dispo + Math.max(24, coutVu / 10 / part);
         if (m?.length) { vus = m; publier(false); }
       }
-      if (bouge) { if (vus.length) publier(false); revoir(); }
+      if (bouge) { if (retenir.size) surVoix(); if (vus.length) publier(false); revoir(); }
       if (finir && !file.length) { publier(true); finir(); finir = null; }
     }
   } catch (e) { postMessage({type: 'erreur', m: String(e)}); }
@@ -52,6 +58,11 @@ onmessage = async ({data: d}) => {
   if (d.type === 'charger') { try { await charger(d.ort); } catch (e) { postMessage({type: 'erreur', m: String(e)}); } }
   else if (d.type === 'son') { recu += d.x.length; file.push(d.x); tourner(); }
   else if (d.type === 'lexique') { lexique = d.l; tx?.lexique(d.l); }
-  else if (d.type === 'debut') { neuf(d.oubli); voixActive = true; }
+  else if (d.type === 'profils') { profils = d.l; if (vx && !vx.collecte) vx.enregistrees(profils); }
+  else if (d.type === 'retenir') { retenir.add(d.v); if (vx) surVoix(); }
+  else if (d.type === 'detacher') { const l = vx?.locs[d.v]; if (l) l.profil = '!'; }
+  else if (d.type === 'apprendre') apprentissage();
+  else if (d.type === 'annuler') { apprend = false; file = []; }
+  else if (d.type === 'debut') { apprend = false; if (vx?.collecte) vx = vieux; neuf(d.oubli); voixActive = true; }
   else if (d.type === 'fin') { finir = () => postMessage({type: 'fini'}); tourner(); }
 };

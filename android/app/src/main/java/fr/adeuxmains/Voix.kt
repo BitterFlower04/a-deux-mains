@@ -80,15 +80,31 @@ class Empreinte(modele: ByteArray) : AutoCloseable {
 
 data class Mot(val m: String, val t: Double, val f: Double)
 
+/** Voix enregistrée par l'utilisateur : une ou plusieurs empreintes. */
+class Profil(val id: String, val es: List<FloatArray>)
+fun unite(v: FloatArray): FloatArray { val q = sqrt(v.sumOf { (it * it).toDouble() }).toFloat().let { if (it == 0f) 1f else it }; return FloatArray(v.size) { v[it] / q } }
+fun entiers(v: FloatArray) = IntArray(v.size) { (v[it] * 10000).roundToInt() }
+/** Résume des fenêtres en une empreinte. Celles qui détonnent (autre voix, bruit) sont écartées. */
+fun resumer(f: List<FloatArray>): Pair<FloatArray, Double> {
+    fun moy(l: List<FloatArray>) = unite(FloatArray(l[0].size) { i -> var s = 0f; for (e in l) s += e[i]; s })
+    val m = moy(f); val g = f.filter { e -> var s = 0f; for (i in e.indices) s += e[i] * m[i]; s > .5f }
+    return (if (g.isEmpty()) m else moy(g)) to g.size / f.size.toDouble()
+}
+
 /** Suit qui parle et attribue une voix à chaque mot. Mêmes réglages que la version web. */
 class Voix(private val calc: (Trames, Long, Int) -> FloatArray) {
-    private class Loc(var s: FloatArray, var c: FloatArray, var n: Int)
+    private class Loc(var s: FloatArray, var c: FloatArray, var n: Int, var profil: String? = null)
     private class Point(val t: Double, @Volatile var v: Int?)
     private val fen = 130; private var pas = 40; private val meme = .45f; private val neuf = .34f; private val max = 6
     private val locs = ArrayList<Loc>(); private val points = ArrayList<Point>(); private var pos = 0L
     private val doute = ArrayList<Pair<FloatArray, Double>>(); private var bruit: Double? = null
     /** Secondes de parole entendues depuis le début, pour vérifier que la transcription suit. */
     @Volatile var parole = 0.0; private set
+
+    /** Non nul pendant l'enregistrement d'une voix : on récolte les empreintes sans rien classer. */
+    var collecte: ArrayList<FloatArray>? = null
+    var connue: (Int, String?) -> Unit = { _, _ -> }
+    private var profils = listOf<Profil>()
 
     /** Garde les voix déjà connues quand on relance l'écoute. */
     fun reprendre(v: Voix) { synchronized(v) { locs += v.locs } }
@@ -102,6 +118,7 @@ class Voix(private val calc: (Trames, Long, Int) -> FloatArray) {
         if (partParole(t, a) < .45) { doute.clear(); return true }
         parole += pas / 100.0
         val d0 = System.nanoTime(); val e = calc(t, a, fen); val ms = (System.nanoTime() - d0) / 1e6
+        collecte?.let { it += e; return true }
         pas = (ms / 10 / .3).roundToInt().coerceIn(40, 110)
         synchronized(this) { points += Point(milieu, classer(e, milieu)); if (points.size > 3000) points.subList(0, 1000).clear() }
         return true
@@ -117,10 +134,26 @@ class Voix(private val calc: (Trames, Long, Int) -> FloatArray) {
     private fun cos(a: FloatArray, b: FloatArray): Float { var s = 0f; for (i in a.indices) s += a[i] * b[i]; return s }
     private fun apprendre(l: Loc, e: FloatArray) { val p = max(.04f, 1f / (l.n + 1)); var q = 0f; for (i in e.indices) { l.s[i] = l.s[i] * (1 - p) + e[i] * p; q += l.s[i] * l.s[i] }; q = sqrt(q); l.c = FloatArray(e.size) { l.s[it] / q }; l.n++ }
 
+    /** Une voix suivie est-elle une voix enregistrée ? Décidé sur la moyenne de plusieurs fenêtres, avec un net écart sur la deuxième. */
+    private fun identifier(k: Int) {
+        val l = locs[k]; if (l.n < 4 || l.profil == "!") return
+        if (l.profil != null) { if (l.n == 20 && (profils.firstOrNull { it.id == l.profil }?.let { proche(l.c, it) } ?: 0f) < .48f) { l.profil = null; connue(k, null) }; return }
+        val q = profils.map { proche(l.c, it) to it.id }.sortedByDescending { it.first }; if (q.isEmpty()) return
+        if (q[0].first >= (if (l.n < 8) .6f else .55f) && q[0].first - (q.getOrNull(1)?.first ?: 0f) >= .07f) { l.profil = q[0].second; connue(k, l.profil) }
+    }
+    private fun proche(c: FloatArray, p: Profil) = p.es.maxOf { cos(c, it) }
+    @Synchronized fun enregistrees(l: List<Profil>) { profils = l; for (k in locs.indices) { val x = locs[k]; if (x.profil != null && x.profil != "!" && l.none { it.id == x.profil }) x.profil = null; identifier(k) } }
+    /** La personne a corrigé le nom : on ne propose plus rien pour cette voix. */
+    @Synchronized fun detacher(v: Int) { locs.getOrNull(v)?.profil = "!" }
+    /** Empreinte d'une voix entendue, si elle a assez parlé. */
+    @Synchronized fun empreinteDe(v: Int): FloatArray? = locs.getOrNull(v)?.takeIf { it.n >= 20 }?.c
+
     private fun classer(e: FloatArray, t: Double): Int? {
         val k = locs.indices.maxByOrNull { cos(e, locs[it].c) } ?: -1; val s = if (k < 0) -1f else cos(e, locs[k].c)
-        if (s >= meme) { apprendre(locs[k], e); doute.clear(); return k }
-        if (s < neuf && locs.size < max) {
+        val libre = profils.filter { p -> locs.none { it.profil == p.id } }.maxOfOrNull { proche(e, it) } ?: 0f
+        val autre = libre >= .5f && libre > s + .05f && locs.size < max // ressemble plus à une voix enregistrée pas encore entendue
+        if (s >= meme && !autre) { apprendre(locs[k], e); identifier(k); doute.clear(); return k }
+        if ((s < neuf || autre) && locs.size < max) {
             val d = doute.firstOrNull { t - it.second >= .75 && t - it.second < 2.5 && cos(it.first, e) > meme }
             if (d != null || locs.isEmpty()) {
                 val l = Loc(e.copyOf(), e, 1); if (d != null) apprendre(l, d.first); locs += l; val v = locs.size - 1

@@ -27,6 +27,8 @@ import java.util.Locale
 
 private const val SITE = "https://appassets.androidplatform.net/site/index.html"
 
+internal fun lireProfils(j: String): List<Profil> = runCatching { val a = JSONArray(j); List(a.length()) { i -> val o = a.getJSONObject(i); val es = o.getJSONArray("es"); Profil(o.getString("id"), List(es.length()) { k -> val e = es.getJSONArray(k); unite(FloatArray(e.length()) { e.getInt(it).toFloat() }) }) }.filter { it.es.isNotEmpty() } }.getOrDefault(emptyList())
+
 class MainActivity : ComponentActivity() {
     internal lateinit var web: WebView
     internal lateinit var ecouteur: Ecouteur
@@ -89,6 +91,12 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface fun oublier() = runOnUiThread { ecouteur.oublier() }
         @JavascriptInterface fun lexique(mots: String) { val a = runCatching { JSONArray(mots) }.getOrNull() ?: return; val l = List(a.length()) { a.getString(it) }; runOnUiThread { ecouteur.lexique(l) } }
         @JavascriptInterface fun dire(t: String, id: String) = runOnUiThread { ecouteur.pause = true; if (!ttsPret || tts?.speak(t.take(3900), TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) { ecouteur.pause = false; this@MainActivity.dire(JSONObject().put("type", "parole").put("id", id)) } }
+        @JavascriptInterface fun profils(j: String) { val l = lireProfils(j); runOnUiThread { ecouteur.profils(l) } }
+        @JavascriptInterface fun retenir(v: Int) = runOnUiThread { ecouteur.retenir(v) }
+        @JavascriptInterface fun detacher(v: Int) = runOnUiThread { ecouteur.detacher(v) }
+        @JavascriptInterface fun apprendre() = runOnUiThread {
+            avec(Manifest.permission.RECORD_AUDIO) { ok -> if (ok) { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); ecouteur.apprendre() } else dire(JSONObject().put("type", "apprendErreur").put("m", "Le micro est bloqué. Autorisez-le dans Réglages, Applis, À deux mains.")) }
+        }
         @JavascriptInterface fun diagnostic(): String = ecouteur.diagnostic()
         @JavascriptInterface fun copier(t: String) = runOnUiThread { getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("diagnostic", t)) }
         @JavascriptInterface fun taire() = runOnUiThread { tts?.stop(); ecouteur.pause = false }
@@ -99,7 +107,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() { super.onStop(); if (ecouteur.actif) { relance = ecouteur.voulu; ecouteur.arreter(false) } }
+    override fun onStop() { super.onStop(); if (ecouteur.apprend) { ecouteur.finApprendre(); dire(JSONObject().put("type", "apprendErreur").put("m", "Enregistrement interrompu. Recommencez quand vous êtes prêt.")) }; if (ecouteur.actif) { relance = ecouteur.voulu; ecouteur.arreter(false) } }
     override fun onStart() { super.onStart(); relance?.let { relance = null; ecouteur.demarrer(it) } }
     override fun onDestroy() { ecouteur.fermer(); tts?.shutdown(); web.destroy(); super.onDestroy() }
 }

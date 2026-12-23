@@ -125,7 +125,7 @@ export async function empreinte(ort, mod, tr, a, n) {
 
 /** Suit qui parle : une empreinte toutes les 0,4 s sur 1,3 s de parole, comparée aux voix déjà entendues. */
 export class Voix {
-  constructor(calc, o = {}) { this.calc = calc; this.o = {fen: 130, pas: 40, meme: .45, neuf: .34, max: 6, ...o}; this.vider(); }
+  constructor(calc, o = {}) { this.calc = calc; this.o = {fen: 130, pas: 40, meme: .45, neuf: .34, max: 6, ...o}; this.profils = []; this.collecte = null; this.connue = () => {}; this.recolte = () => {}; this.vider(); }
   vider() { this.locs = []; this.points = []; this.pos = 0; this.doute = []; this.bruit = null; }
   parole(tr, a, n) { // part de trames nettement au-dessus du bruit de fond
     let c = 0; const f = i => { const v = tr.f[i - tr.debut]; let s = 0; for (let b = 5; b < 60; b++) s += v[b]; return s / 55; };
@@ -139,23 +139,41 @@ export class Voix {
     const a = this.pos, t = (a + fen / 2) / 100; this.pos += pas;
     if (this.parole(tr, a, fen) < .45) { this.doute = []; return true; }
     const d0 = performance.now(), e = await this.calc(tr, a, fen);
+    if (this.collecte) { this.collecte.push(e); this.recolte(this.collecte.length); return true; }
     this.cout = (this.cout ?? performance.now() - d0) * .8 + (performance.now() - d0) * .2; this.o.pas = Math.min(110, Math.max(40, Math.round(this.cout / 10 / .22))); // au plus 22 % du temps de calcul
     this.points.push({t, v: this.classer(e, t)}); if (this.points.length > 2000) this.points.splice(0, 500); return true;
   }
   classer(e, t) {
     const n = this.locs.map(l => this.cos(e, l.c)), k = n.indexOf(Math.max(...n)), s = k < 0 ? -1 : n[k];
-    if (s >= this.o.meme) { this.apprendre(this.locs[k], e); this.doute = []; return k; }
-    if (s < this.o.neuf && this.locs.length < this.o.max) { // voix inconnue : confirmée par deux fenêtres semblables et espacées
+    const libre = Math.max(0, ...this.profils.filter(p => !this.locs.some(l => l.profil === p.id)).map(p => this.proche(e, p))); // ressemble plus à une voix enregistrée pas encore entendue
+    const autre = libre >= .5 && libre > s + .05 && this.locs.length < this.o.max;
+    if (s >= this.o.meme && !autre) { this.apprendre(this.locs[k], e); this.identifier(k); this.doute = []; return k; }
+    if ((s < this.o.neuf || autre) && this.locs.length < this.o.max) { // voix inconnue : confirmée par deux fenêtres semblables et espacées
       const d = this.doute.find(x => t - x.t >= .75 && t - x.t < 2.5 && this.cos(x.e, e) > this.o.meme);
       if (d || !this.locs.length) { const l = {s: Float32Array.from(e), c: e, n: 1}; if (d) this.apprendre(l, d.e); this.locs.push(l); const v = this.locs.length - 1; if (d) for (const p of this.points) if (p.t >= d.t && p.v === null) p.v = v; this.doute = []; return v; }
       this.doute.push({e, t}); return null;
     }
     return k >= 0 && s > (this.o.meme + this.o.neuf) / 2 ? k : null;
   }
+  /** Une voix suivie est-elle une voix enregistrée ? Décidé sur la moyenne de plusieurs fenêtres, avec un net écart sur la deuxième. */
+  identifier(k) {
+    const l = this.locs[k]; if (l.n < 4 || l.profil === '!') return; // « ! » : la personne a corrigé le nom elle-même
+    if (l.profil) { if (l.n === 20 && this.proche(l.c, this.profils.find(p => p.id === l.profil)) < .48) { l.profil = null; this.connue(k, null); } return; }
+    const q = this.profils.map(p => [this.proche(l.c, p), p.id]).sort((x, y) => y[0] - x[0]);
+    if (q.length && q[0][0] >= (l.n < 8 ? .6 : .55) && q[0][0] - (q[1]?.[0] ?? 0) >= .07) { l.profil = q[0][1]; this.connue(k, l.profil); }
+  }
+  proche(c, p) { return p ? Math.max(...p.es.map(e => this.cos(c, e))) : 0; }
+  enregistrees(l) { this.profils = l.map(p => ({id: p.id, es: p.es.map(unite)})); this.locs.forEach((x, k) => { if (x.profil && x.profil !== '!' && !l.some(p => p.id === x.profil)) x.profil = null; this.identifier(k); }); }
   cos(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
   apprendre(l, e) { const p = Math.max(.04, 1 / (l.n + 1)); let q = 0; for (let i = 0; i < e.length; i++) { l.s[i] = l.s[i] * (1 - p) + e[i] * p; q += l.s[i] ** 2; } q = Math.sqrt(q); l.c = l.s.map(v => v / q); l.n++; }
   /** Voix la plus probable entre deux instants (secondes). */
   qui(a, b) { const c = {}; for (const p of this.points) if (p.v !== null && p.t > a - .8 && p.t < b + .8) { const w = 1 / (1 + 3 * Math.max(0, a - p.t, p.t - b)); c[p.v] = (c[p.v] || 0) + w; } const k = Object.keys(c).sort((x, y) => c[y] - c[x])[0]; return k === undefined ? null : +k; }
+}
+const unite = v => { let q = 0; for (const x of v) q += x * x; q = Math.sqrt(q) || 1; return Float32Array.from(v, x => x / q); };
+/** Résume des fenêtres en une empreinte (entiers, pour la garder facilement). Les fenêtres qui détonnent sont écartées. */
+export function resumer(f) {
+  const moy = l => { const m = new Float32Array(l[0].length); for (const e of l) for (let i = 0; i < m.length; i++) m[i] += e[i]; return unite(m); }, cos = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+  let m = moy(f); const g = f.filter(e => cos(e, m) > .5); if (g.length) m = moy(g); return {e: Array.from(m, x => Math.round(x * 1e4)), net: g.length / f.length};
 }
 /** Attribue une voix à chaque mot, puis lisse : un changement se fait de préférence en fin de phrase. */
 export function attribuer(mots, voix) {

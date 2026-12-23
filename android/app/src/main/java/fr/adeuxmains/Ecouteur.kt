@@ -88,13 +88,28 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
     private fun utiliser(m: Moteur) { moteur = m; echecs = 0; depuisMoteur = SystemClock.elapsedRealtime(); paroleMoteur = voix?.parole ?: 0.0; entenduMoteur = false }
 
     fun arreter(prevenir: Boolean = true) {
-        val etait = actif; actif = false; main.removeCallbacksAndMessages(null)
+        apprend = false; val etait = actif; actif = false; main.removeCallbacksAndMessages(null)
         if (etait && texte.isNotBlank()) publier(texte, true, null)
         fermerSession(); fermerMicro()
         if (etait && prevenir) etat("arrete")
     }
 
-    fun oublier() { voix?.oublier(); dernieres.clear() }
+    fun oublier() { voix?.oublier(); dernieres.clear(); retenir.clear() }
+
+    /* ---------- voix enregistrées ---------- */
+    private var profils = listOf<Profil>(); private val retenir = java.util.concurrent.CopyOnWriteArraySet<Int>()
+    var apprend = false; private set
+    fun profils(l: List<Profil>) { profils = l; voix?.enregistrees(l) }
+    fun detacher(v: Int) { voix?.detacher(v) }
+    fun retenir(v: Int) { retenir += v; surVoix() }
+    private fun surVoix() { for (v in retenir) voix?.empreinteDe(v)?.let { retenir -= v; envoyerEmpreinte(v, it, 1.0) } }
+    private fun envoyerEmpreinte(v: Int, e: FloatArray, net: Double) = dire(JSONObject().put("type", "empreinte").put("v", v).put("e", JSONArray(entiers(e).toList())).put("net", net))
+    /** Écoute une personne parler seule une quinzaine de secondes. Le son n'est pas gardé. */
+    fun apprendre() {
+        arreter(false); pause = false; apprend = true; note("enregistrement d'une voix")
+        if (!ouvrirMicro()) { apprend = false; dire(JSONObject().put("type", "apprendErreur").put("m", "Le micro est déjà utilisé par une autre appli.")) }
+    }
+    fun finApprendre() { if (apprend) { apprend = false; if (!actif) fermerMicro() } }
     fun fermer() { arreter(false) }
 
     /* ---------- micro ---------- */
@@ -133,15 +148,25 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
         thread(name = "voix", priority = Thread.NORM_PRIORITY) {
             try {
                 val e = empreinte ?: Empreinte(ctx.assets.open("voix.onnx").use { it.readBytes() }).also { empreinte = it }
+                if (apprend) {
+                    val v = Voix { t, a, n -> e.calculer(t, a, n) }; val r = ArrayList<FloatArray>(); v.collecte = r; val t = Trames(); var dit = 0
+                    while (suivi == moi && apprend) {
+                        val x = fileVoix.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue; if (x.isEmpty()) continue
+                        t.ajouter(x, x.size); while (r.size < 30 && v.avancer(t)); if (r.size != dit) { dit = r.size; dire(JSONObject().put("type", "apprend").put("p", dit / 30.0)) }
+                        if (r.size >= 30) { val (m, net) = resumer(r); main.post { if (apprend) { finApprendre(); note("voix enregistrée, netteté %.2f".format(java.util.Locale.ROOT, net)); envoyerEmpreinte(-1, m, net) } }; break }
+                    }
+                    return@thread
+                }
                 val anciennes = voix; val v = Voix { t, a, n -> e.calculer(t, a, n) }; anciennes?.let { v.reprendre(it) }
+                v.connue = { k, p -> note(if (p == null) "voix ${k + 1} : reconnaissance retirée" else "voix ${k + 1} reconnue"); dire(JSONObject().put("type", "connue").put("v", k).put("p", p ?: JSONObject.NULL)) }; v.enregistrees(profils)
                 val t = Trames(); decalage = depart / 16000.0; voix = v
                 while (suivi == moi && micro != null) {
                     val x = fileVoix.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue; if (x.isEmpty()) continue
                     t.ajouter(x, x.size); if (fileVoix.size > 200) continue // en retard : on rattrape sans tout classer
                     var bouge = false; while (v.avancer(t)) bouge = true
-                    if (bouge) main.post(::revoir)
+                    if (bouge) { if (retenir.isNotEmpty()) surVoix(); main.post(::revoir) }
                 }
-            } catch (e: Throwable) { note("couleurs impossibles (${e.javaClass.simpleName})"); main.post { etat("sansvoix") } }
+            } catch (e: Throwable) { note("couleurs impossibles (${e.javaClass.simpleName})"); main.post { if (apprend) { finApprendre(); dire(JSONObject().put("type", "apprendErreur").put("m", "Ce téléphone n’arrive pas à analyser les voix.")) } else etat("sansvoix") } }
         }
     }
     @Volatile private var decalage = 0.0
