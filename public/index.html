@@ -294,6 +294,7 @@ function arreter(){ecoute=false;window.ecouteLocale?.arreter();try{reco?.stop()}
 $('#micro').onclick=()=>{
   if(ecoute)return arreter();
   alerte('');
+  if(window.Natif&&!window.ecouteLocale){setTimeout(()=>{if(!ecoute)$('#micro').click()},150);return} // appli : la page finit de charger
   if(window.ecouteLocale?.clic(ecouteSimple))return;
   ecouteSimple();
 };
@@ -399,7 +400,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 accueil();etat();
 </script>
-<script type="module" src="ecoute.js?v=11"></script>
+<script type="module" src="ecoute.js?v=12"></script>
 <script type="module" src="dico.js?v=3"></script>
 <script type="module" src="signer.js?v=3"></script>
 </body>
