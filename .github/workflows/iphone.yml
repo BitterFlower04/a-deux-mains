@@ -14,7 +14,7 @@ jobs:
       - name: Fabriquer et essayer
         shell: bash
         run: |
-          mkdir -p sortie; cd ios; exec > >(tee ../sortie/journal.txt) 2>&1
+          set +e; mkdir -p sortie; cd ios; exec > >(tee ../sortie/journal.txt) 2>&1
           X=$(ls -d /Applications/Xcode_2[67]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           sw_vers; xcodebuild -version; which xcodegen || brew install xcodegen
           mkdir -p Ressources/site; rsync -a --exclude telecharger --exclude modeles ../public/ Ressources/site/
@@ -25,7 +25,7 @@ jobs:
           xcodegen generate
           E() { grep -E "error:|warning: .*(unused|never)|BUILD (SUCCEEDED|FAILED)|fatal" | sort -u | head -60; }
           echo "== essai Mac"; xcodebuild -project ADeuxMains.xcodeproj -scheme Essai -configuration Release -derivedDataPath dd -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- build | E
-          (dd/Build/Products/Release/Essai Essais ../public/modeles/voix.onnx & P=$!; (sleep 420; kill $P 2>/dev/null) & wait $P; echo "code $?")
+          (dd/Build/Products/Release/Essai Essais ../public/modeles/voix.onnx & P=$!; (sleep 420; kill $P 2>/dev/null) & wait $P; echo "code $?"); echo essai fini
           echo "== iPhone"; xcodebuild -project ADeuxMains.xcodeproj -scheme ADeuxMains -configuration Release -derivedDataPath dd -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | E
           if [ -d dd/Build/Products/Release-iphoneos/ADeuxMains.app ]; then mkdir -p Payload; cp -R dd/Build/Products/Release-iphoneos/ADeuxMains.app Payload/; zip -qry ../sortie/a-deux-mains.ipa Payload; ls -la ../sortie; find Payload -maxdepth 3 | head -40; fi
           echo "== simulateur"; xcodebuild -project ADeuxMains.xcodeproj -scheme ADeuxMains -configuration Debug -derivedDataPath dd -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build | E
