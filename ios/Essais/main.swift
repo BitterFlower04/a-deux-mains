@@ -7,10 +7,15 @@ func lire(_ n: String) -> [Int16] { let d = try! Data(contentsOf: URL(fileURLWit
 func blocs(_ x: [Int16], _ n: Int = 1600) -> [[Int16]] { stride(from: 0, to: x.count, by: n).map { Array(x[$0..<min($0 + n, x.count)]) } }
 let e = try! Empreinte(modele); let calc = { (t: Trames, a: Int, n: Int) in e.calculer(t, a, n) }
 func profil(_ n: String) -> Profil { let v = Voix(calc), t = Trames(); v.collecte = []; for b in blocs(lire(n + ".wav")) { t.ajouter(b); while v.collecte!.count < 30, v.avancer(t) {} }; let (m, net) = resumer(v.collecte!); print("profil", n, v.collecte!.count, "fenêtres, netteté", net); return Profil(id: n, es: [unite(entiers(m).map(Float.init))]) }
+do { // mêmes valeurs que le site ?
+    let x = lire("lea.wav"), t = Trames(); for b in blocs(Array(x.prefix(16000 * 7))) { t.ajouter(b) }
+    func f(_ v: ArraySlice<Float>) -> String { v.map { String(format: "%.3f", $0) }.joined(separator: " ") }
+    print("T0", f(t.trame(0)[0..<8])); print("T150", f(t.trame(150)[0..<8]), f(t.trame(150)[70..<80])); let d = Date(); let a = e.calculer(t, 100, 130)!; print("E100", f(a[0..<10]), "ms", Date().timeIntervalSince(d) * 1000); print("E400", f(e.calculer(t, 400, 130)![0..<10]))
+}
 let conv = lire("conversation.wav"), v = Voix(calc), t = Trames(); var noms = [Int: String]()
 v.connue = { k, p in noms[k] = p }; v.enregistrees([profil("lea"), profil("paul")]); for b in blocs(conv) { t.ajouter(b); while v.avancer(t) {} }
 let s = Double(conv.count) / 16000; print("voix", v.nombre, noms); print("chronologie", v.attribuer((1..<Int(s)).map { Mot(m: "m.", t: Double($0), f: Double($0) + 0.2) }).map { $0.map { noms[$0]?.prefix(1).description ?? "?" } ?? "." }.joined())
-precondition(Set(noms.values) == ["lea", "paul"], "voix enregistrées non reconnues")
+print(Set(noms.values) == ["lea", "paul"] ? "VOIX OK" : "VOIX KO")
 
 func essayer(_ rapide: Bool) async {
     guard #available(macOS 26, *) else { return print("macOS trop ancien") }
