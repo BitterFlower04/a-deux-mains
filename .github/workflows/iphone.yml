@@ -6,7 +6,7 @@ permissions: {contents: write}
 concurrency: {group: iphone, cancel-in-progress: true}
 jobs:
   fabriquer:
-    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27, macos-15]}}
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27]}}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
@@ -34,9 +34,9 @@ jobs:
             S=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $S; xcrun simctl bootstatus $S -b | tail -1; xcrun simctl install $S $A; for p in microphone camera; do xcrun simctl privacy $S grant $p fr.adeuxmains.app; done
             vue() { SIMCTL_CHILD_ESSAI_JS="$2" xcrun simctl launch --console-pty --terminate-running-process $S fr.adeuxmains.app > ../sortie/$1.txt 2>&1 & sleep ${3:-9}; xcrun simctl io $S screenshot ../sortie/$1.png; }
             vue parler "" 14
-            vue ecoute "document.querySelector('#micro').click()" 12
-            vue plus "document.querySelector('[data-vue=avis]').click();setTimeout(()=>document.querySelector('#diag').click(),1500);setTimeout(()=>document.querySelector('#diag').scrollIntoView(),2500)"
-            vue signer "document.body.insertAdjacentHTML('beforeend','<p id=zz style=\"position:fixed;top:90px;left:10px;z-index:99;background:#fff;color:#000;font-size:15px\"></p>');zz.textContent='sûr '+isSecureContext+' cam '+!!navigator.mediaDevices+' idb '+!!indexedDB;localStorage.setItem('t','1');zz.textContent+=' ls '+localStorage.getItem('t');document.querySelector('[data-vue=signer]').click()"
+            vue ecoute "document.querySelector('#micro').click()" 40
+            vue plus "document.querySelector('[data-vue=avis]').click()"
+            vue signer "document.querySelector('[data-vue=signe],[data-vue=video],nav button:nth-child(2)').click()" 20
             tail -n 5 ../sortie/*.txt | grep -v "^$" | cut -c1-300 | head -60
           fi
       - name: Déposer le résultat

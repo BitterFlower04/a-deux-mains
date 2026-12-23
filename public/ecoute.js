@@ -166,7 +166,7 @@ if (natif) {
   const choix = () => $('#moteurs').replaceChildren(...Object.entries(MOTEURS).map(([k, t]) => { const b = el('button', 'puce', t); b.setAttribute('aria-pressed', k === moteur); if (k === moteur) b.style.cssText = 'background:var(--encre);color:#fff;font-weight:700'; b.onclick = () => { moteur = k; ecrire('moteur', k); choix(); if (actif) natif.demarrer(moteur, JSON.stringify(listeMots())); }; return b; }));
   choix();
   $('#diag').onclick = async () => { const t = await natif.diagnostic(); natif.copier(t); $('#diag-t').textContent = 'Copié. Aucune parole n’y figure.\n\n' + t; };
-  const MSG = {telecharge: 'Le téléphone télécharge le français de Google. Une fois prêt, l’appli s’en servira toute seule.', programme: 'Android téléchargera le français plus tard. Laissez le téléphone en Wi-Fi et en charge.', echec: 'Le téléchargement du français a échoué. L’écoute continue avec un autre moteur.', telechargefini: 'Français installé.', reseau: 'Pas de connexion internet.', sansvoix: 'Les couleurs par voix ne sont pas disponibles.'};
+  const MSG = {telecharge: 'Le téléphone télécharge le français de Google. Une fois prêt, l’appli s’en servira toute seule.', programme: 'Android téléchargera le français plus tard. Laissez le téléphone en Wi-Fi et en charge.', echec: 'Le téléchargement du français a échoué. L’écoute continue avec un autre moteur.', telechargefini: 'Français installé.', relais: 'L’iPhone prépare encore le français. En attendant, la dictée classique prend le relais.', reseau: 'Pas de connexion internet.', sansvoix: 'Les couleurs par voix ne sont pas disponibles.'};
   const NOMS = {...MOTEURS, GOOGLE: MOTEURS.APPAREIL};
   if (!MOTEURS[moteur]) moteur = 'APPAREIL';
   window.natifMessage = d => {
@@ -178,6 +178,7 @@ if (natif) {
     else if (d.type === 'erreur') { actif = false; arreter(); $('nav [data-vue=parler]').classList.remove('direct'); alerte(d.m); }
     else if (d.type === 'parole') window.speechSynthesis.fini?.(d.id);
   };
+  if (apple) $('nav').addEventListener('click', () => setTimeout(() => natif.barre(!$('#v-parler').hidden)));
   window.natifRetour = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if ($('#v-parler').hidden) { $('nav [data-vue=parler]').click(); return true; } return false; };
   window.demarrerNatif = () => { actif = ecoute = true; alerte(''); $('#moisson').hidden = true; etat(); $('nav [data-vue=parler]').classList.add('direct'); envoyerProfils(); natif.demarrer(moteur, JSON.stringify(listeMots())); };
 }

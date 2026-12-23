@@ -31,13 +31,13 @@ final class Fichiers: NSObject, WKURLSchemeHandler {
 
 final class Page: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply, AVSpeechSynthesizerDelegate {
     private var web: WKWebView!, ecouteur: Ecouteur!; private let lecteur = AVSpeechSynthesizer(); private var lu = [ObjectIdentifier: String](), relance: Ecouteur.Choix?
-    override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
+    private var fonce = true; override var preferredStatusBarStyle: UIStatusBarStyle { fonce ? .lightContent : .darkContent }
 
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = UIColor(red: 15 / 255, green: 27 / 255, blue: 61 / 255, alpha: 1)
         ecouteur = Ecouteur { [weak self] o in self?.dire(o) }; lecteur.delegate = self
         let c = WKWebViewConfiguration(); c.setURLSchemeHandler(Fichiers(), forURLScheme: "adm"); c.allowsInlineMediaPlayback = true; c.mediaTypesRequiringUserActionForPlayback = []
-        let noms = ["demarrer", "arreter", "oublier", "lexique", "profils", "retenir", "detacher", "apprendre", "dire", "taire", "partager", "partagerFichier", "diagnostic", "copier"]
+        let noms = ["demarrer", "arreter", "oublier", "lexique", "profils", "retenir", "detacher", "apprendre", "dire", "taire", "partager", "partagerFichier", "diagnostic", "copier", "barre"]
         let js = "window.NatifApple=true;window.Natif=Object.fromEntries(\(noms).map(n=>[n,(...a)=>webkit.messageHandlers.natif.postMessage([n,...a])]));"
         c.userContentController.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)); c.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "natif")
         web = WKWebView(frame: view.bounds, configuration: c); web.autoresizingMask = [.flexibleWidth, .flexibleHeight]; web.uiDelegate = self; web.navigationDelegate = self
@@ -66,6 +66,7 @@ final class Page: UIViewController, WKUIDelegate, WKNavigationDelegate, WKScript
         case "partager": montrer([t(1)])
         case "partagerFichier": let f = FileManager.default.temporaryDirectory.appendingPathComponent(t(1).replacingOccurrences(of: "[^\\w.-]", with: "_", options: .regularExpression)); if (try? t(2).write(to: f, atomically: true, encoding: .utf8)) != nil { montrer([f]) }
         case "diagnostic": rep = ecouteur.diagnostic()
+        case "barre": fonce = (a.count > 1 ? a[1] as? Bool : nil) ?? true; setNeedsStatusBarAppearanceUpdate()
         case "copier": UIPasteboard.general.string = t(1)
         default: return r(nil, "inconnu")
         }

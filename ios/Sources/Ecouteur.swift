@@ -123,8 +123,8 @@ final class Ecouteur {
             let m = MoteurNeuf(); let mots = lexique
             Task { @MainActor in
                 do {
-                    var dit = -1
-                    try await m.demarrer(lexique: mots) { p in DispatchQueue.main.async { let c = Int(p * 100); if self.essai == e, c / 5 != dit { dit = c / 5; self.dire(["type": "etat", "e": "progres", "p": c, "moteur": self.moteur.rawValue, "couleurs": true]) } } }
+                    var dit = -1; self.surveiller(e)
+                    try await m.demarrer(lexique: mots) { p in DispatchQueue.main.async { let c = Int(p * 100); if self.essai == e, c / 5 != dit { dit = c / 5; self.avance = Date(); self.dire(["type": "etat", "e": "progres", "p": c, "moteur": self.moteur.rawValue, "couleurs": true]) } } }
                     guard self.essai == e, self.actif else { return m.arreter() }
                     self.note("\(m.nom) prêt"); if dit >= 0 { self.etat("telechargefini") }; self.brancher(m, e, depuis: dit >= 0 ? self.heure : depuis)
                 } catch { guard self.essai == e, self.actif else { return }; self.note("nouveau moteur : \(Panne.texte(error))"); self.changer() }
@@ -139,6 +139,14 @@ final class Ecouteur {
                 self.brancher(m, e, depuis: depuis); m.demarrer()
             } }
         }
+    }
+    /// Si Apple tarde à installer le français, la dictée classique prend le relais. L'installation continue pour la fois suivante.
+    private var avance = Date()
+    private func surveiller(_ e: Int) {
+        avance = Date()
+        func voir() { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { guard self.essai == e, self.actif, self.moteurCourant == nil, self.moteur == .APPAREIL else { return }
+            if Date().timeIntervalSince(self.avance) > 15 { self.note("le français n'arrive pas, relais"); self.etat("relais"); self.changer() } else { voir() } } }
+        voir()
     }
     private func brancher(_ m: Moteur, _ e: Int, depuis: Double) {
         moteurCourant = m
