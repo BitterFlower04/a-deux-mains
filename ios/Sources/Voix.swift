@@ -50,6 +50,11 @@ final class Trames {
         return bandes.map { k, w in var e = 0.0; for i in w.indices { e += w[i] * (re[k + i] * re[k + i] + im[k + i] * im[k + i]) }; return Float(log(max(e, 1.1920929e-7))) }
     }
     func trame(_ i: Int) -> [Float] { f[i - debut] }
+    func examen() { // DEBUG
+        print("inv", inv[1], inv[2], inv[3], inv[256], "fen", fenetre[0], fenetre[1], fenetre[200], "cos", cosT[1], cosT[128], "sin", sinT[1], sinT[128], "son", son.prefix(4), "bande0", bandes[0], "bande79", bandes[79].0)
+        for i in 0..<FEN { tr[i] = 0 }; _ = calculer(150 * PAS - 120); print("tr", tr[0], tr[1], tr[200], "re0", re[0], re[1], re[8], re[100], "im", im[1], im[8])
+        for k in [1, 8, 100] { var a = 0.0, b = 0.0; for i in 0..<FEN { a += tr[i] * fenetre[i] * cos(2 * .pi * Double(i * k) / 512); b -= tr[i] * fenetre[i] * sin(2 * .pi * Double(i * k) / 512) }; print("dft", k, a, b) }
+    }
 }
 
 struct Mot { var m: String; var t: Double; var f: Double }
