@@ -2,3 +2,9 @@ android/.gradle/
 android/**/build/
 android/local.properties
 android/.kotlin/
+ios/Ressources/site/
+ios/Ressources/Info.plist
+ios/*.xcodeproj
+ios/dd/
+ios/Payload/
+sortie/

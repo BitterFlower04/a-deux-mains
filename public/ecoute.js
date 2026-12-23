@@ -158,16 +158,17 @@ offre.innerHTML = `<b id="offre-t">Écoute sans coupure, une couleur par voix</b
 $('#phrases').before(offre);
 
 /* ---------- appli Android : le moteur vocal du téléphone remplace le nôtre ---------- */
-const MOTEURS = {APPAREIL: 'Google, sur l’appareil', LIGNE: 'Google, en ligne', MICRO: 'Google, micro direct'};
+const apple = !!window.NatifApple, MOTEURS = apple ? {APPAREIL: 'Apple, nouveau moteur', ANCIEN: 'Apple, dictée'} : {APPAREIL: 'Google, sur l’appareil', LIGNE: 'Google, en ligne', MICRO: 'Google, micro direct'};
 if (natif) {
   let moteur = lire('moteur', 'APPAREIL');
-  const bloc = el('div'); bloc.innerHTML = '<h1 style="margin-top:36px">Moteur d’écoute</h1><p>Essayez les trois et gardez le plus juste. Si celui que vous choisissez ne marche pas, l’appli passe seule au suivant.</p><div class="choix" id="moteurs"></div><p class="petit" id="moteur-e" role="status"></p><button class="btn clair" id="diag">Copier le diagnostic</button><p class="petit" id="diag-t" style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></p>';
+  const bloc = el('div'); bloc.innerHTML = '<h1 style="margin-top:36px">Moteur d’écoute</h1><p>Essayez-les et gardez le plus juste. Si celui que vous choisissez ne marche pas, l’appli passe seule au suivant.</p><div class="choix" id="moteurs"></div><p class="petit" id="moteur-e" role="status"></p><button class="btn clair" id="diag">Copier le diagnostic</button><p class="petit" id="diag-t" style="white-space:pre-wrap;overflow-wrap:anywhere;user-select:text"></p>';
   $('#lexique').after(bloc);
   const choix = () => $('#moteurs').replaceChildren(...Object.entries(MOTEURS).map(([k, t]) => { const b = el('button', 'puce', t); b.setAttribute('aria-pressed', k === moteur); if (k === moteur) b.style.cssText = 'background:var(--encre);color:#fff;font-weight:700'; b.onclick = () => { moteur = k; ecrire('moteur', k); choix(); if (actif) natif.demarrer(moteur, JSON.stringify(listeMots())); }; return b; }));
   choix();
   $('#diag').onclick = async () => { const t = await natif.diagnostic(); natif.copier(t); $('#diag-t').textContent = 'Copié. Aucune parole n’y figure.\n\n' + t; };
   const MSG = {telecharge: 'Le téléphone télécharge le français de Google. Une fois prêt, l’appli s’en servira toute seule.', programme: 'Android téléchargera le français plus tard. Laissez le téléphone en Wi-Fi et en charge.', echec: 'Le téléchargement du français a échoué. L’écoute continue avec un autre moteur.', telechargefini: 'Français installé.', reseau: 'Pas de connexion internet.', sansvoix: 'Les couleurs par voix ne sont pas disponibles.'};
   const NOMS = {...MOTEURS, GOOGLE: MOTEURS.APPAREIL};
+  if (!MOTEURS[moteur]) moteur = 'APPAREIL';
   window.natifMessage = d => {
     if (d.type === 'phrase') phrase(d);
     else if (surVoix(d)) {}

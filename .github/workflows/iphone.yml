@@ -1,0 +1,40 @@
+name: iPhone
+on:
+  push: {branches: [iphone]}
+  workflow_dispatch:
+permissions: {contents: write}
+concurrency: {group: iphone, cancel-in-progress: true}
+jobs:
+  fabriquer:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fabriquer et essayer
+        shell: bash
+        run: |
+          mkdir -p sortie; cd ios; exec > >(tee ../sortie/journal.txt) 2>&1
+          sw_vers; xcodebuild -version; which xcodegen || brew install xcodegen
+          mkdir -p Ressources/site; rsync -a --exclude telecharger --exclude modeles ../public/ Ressources/site/
+          xcodegen generate
+          E() { grep -E "error:|warning: .*(unused|never)|BUILD (SUCCEEDED|FAILED)|fatal" | sort -u | head -60; }
+          echo "== essai Mac"; xcodebuild -project ADeuxMains.xcodeproj -scheme Essai -configuration Release -derivedDataPath dd -destination 'platform=macOS,arch=arm64' CODE_SIGN_IDENTITY=- build | E
+          (dd/Build/Products/Release/Essai Essais ../public/modeles/voix.onnx & P=$!; (sleep 420; kill $P 2>/dev/null) & wait $P; echo "code $?")
+          echo "== iPhone"; xcodebuild -project ADeuxMains.xcodeproj -scheme ADeuxMains -configuration Release -derivedDataPath dd -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build | E
+          if [ -d dd/Build/Products/Release-iphoneos/ADeuxMains.app ]; then mkdir -p Payload; cp -R dd/Build/Products/Release-iphoneos/ADeuxMains.app Payload/; zip -qry ../sortie/a-deux-mains.ipa Payload; ls -la ../sortie; find Payload -maxdepth 3 | head -40; fi
+          echo "== simulateur"; xcodebuild -project ADeuxMains.xcodeproj -scheme ADeuxMains -configuration Debug -derivedDataPath dd -destination 'generic/platform=iOS Simulator' ARCHS=arm64 build | E
+          A=dd/Build/Products/Debug-iphonesimulator/ADeuxMains.app
+          if [ -d $A ]; then
+            S=$(xcrun simctl list devices available | grep -E "iPhone 1[67]" | head -1 | grep -oE "[0-9A-F-]{36}"); xcrun simctl boot $S; xcrun simctl bootstatus $S -b | tail -1; xcrun simctl install $S $A; for p in microphone camera; do xcrun simctl privacy $S grant $p fr.adeuxmains.app; done
+            vue() { SIMCTL_CHILD_ESSAI_JS="$2" xcrun simctl launch --console-pty --terminate-running-process $S fr.adeuxmains.app > ../sortie/$1.txt 2>&1 & sleep ${3:-9}; xcrun simctl io $S screenshot ../sortie/$1.png; }
+            vue parler "" 14
+            vue ecoute "document.querySelector('#micro').click()" 12
+            vue plus "document.querySelector('[data-vue=avis]').click();setTimeout(()=>document.querySelector('#diag').click(),1500);setTimeout(()=>document.querySelector('#diag').scrollIntoView(),2500)"
+            vue signer "document.body.insertAdjacentHTML('beforeend','<p id=zz style=\"position:fixed;top:90px;left:10px;z-index:99;background:#fff;color:#000;font-size:15px\"></p>');zz.textContent='sûr '+isSecureContext+' cam '+!!navigator.mediaDevices+' idb '+!!indexedDB;localStorage.setItem('t','1');zz.textContent+=' ls '+localStorage.getItem('t');document.querySelector('[data-vue=signer]').click()"
+            tail -n 5 ../sortie/*.txt | grep -v "^$" | cut -c1-300 | head -60
+          fi
+      - name: Déposer le résultat
+        if: always()
+        shell: bash
+        run: |
+          cd sortie && git init -q && git checkout -q -b iphone-sortie && git add -A && git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Résultat ${GITHUB_SHA}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" iphone-sortie
