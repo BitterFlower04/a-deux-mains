@@ -6,7 +6,8 @@ permissions: {contents: write}
 concurrency: {group: iphone, cancel-in-progress: true}
 jobs:
   fabriquer:
-    runs-on: macos-26
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27, macos-15]}}
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -14,6 +15,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p sortie; cd ios; exec > >(tee ../sortie/journal.txt) 2>&1
+          X=$(ls -d /Applications/Xcode_2[67]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1); [ -n "$X" ] && sudo xcode-select -s "$X"
           sw_vers; xcodebuild -version; which xcodegen || brew install xcodegen
           mkdir -p Ressources/site; rsync -a --exclude telecharger --exclude modeles ../public/ Ressources/site/
           xcodegen generate
@@ -37,4 +39,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          cd sortie && git init -q && git checkout -q -b iphone-sortie && git add -A && git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Résultat ${GITHUB_SHA}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" iphone-sortie
+          cd sortie && git init -q && git checkout -q -b iphone-sortie-${{ matrix.mac }} && git add -A && git -c user.name=robot -c user.email=robot@users.noreply.github.com commit -qm "Résultat ${GITHUB_SHA}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" iphone-sortie-${{ matrix.mac }}
