@@ -309,7 +309,7 @@ class Ecouteur(private val ctx: Context, private val dire: (JSONObject) -> Unit)
     }
 
     private fun attribuer(m: List<Mot>): List<Int?> { val v = voix ?: return m.map { null }; if (micro == null || muet) return m.map { null }; val d = decalage; return v.attribuer(m.map { Mot(it.m, it.t - d, it.f - d) }) }
-    private fun envoyer(i: Int, m: List<Mot>, v: List<Int?>, fini: Boolean) { val a = JSONArray(); m.forEachIndexed { k, x -> a.put(JSONArray().put(x.m).put(v[k] ?: JSONObject.NULL)) }; dire(JSONObject().put("type", "phrase").put("id", i).put("mots", a).put("fini", fini)) }
+    private fun envoyer(i: Int, m: List<Mot>, v: List<Int?>, fini: Boolean) { val a = JSONArray(); m.forEachIndexed { k, x -> a.put(JSONArray().put(x.m).put(v[k] ?: JSONObject.NULL).put(x.t).put(x.f)) }; dire(JSONObject().put("type", "phrase").put("id", i).put("mots", a).put("fini", fini)) }
     private fun revoir() { // une voix reconnue après coup recolore les phrases récentes
         if (!actif) return; if (texte.isNotBlank() && enCours.isNotEmpty()) envoyer(id, enCours, attribuer(enCours), false)
         for (p in dernieres) { val v = attribuer(p.mots); if (v.toString() != p.cle) { p.cle = v.toString(); envoyer(p.id, p.mots, v, true) } }

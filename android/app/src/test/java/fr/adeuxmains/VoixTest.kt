@@ -16,6 +16,16 @@ class VoixTest {
 
 class ProfilTest {
     private fun son(f: String): ShortArray { val b = File("/home/claude/mls/w/$f").readBytes(); val z = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer(); return ShortArray(b.size / 4) { (z.get(it) * 32767).toInt().coerceIn(-32768, 32767).toShort() } }
+    /** Une interruption d'une seconde et demie garde sa propre voix, sans déteindre sur la phrase. */
+    @Test fun interruption() {
+        org.junit.Assume.assumeTrue(File("/home/claude/mls/w").exists())
+        val l = File("/home/claude/mls/w").list()!!.filter { it.endsWith(".f32") }.sorted(); val e = Empreinte(File("../../public/modeles/voix.onnx").readBytes()); val v = Voix { t, a, n -> e.calculer(t, a, n) }; val t = Trames()
+        fun s(p: String, i: Int, a: Double, d: Double) = son(l.filter { it.startsWith(p + "_") }[i]).let { it.copyOfRange((a * 16000).toInt(), minOf(((a + d) * 16000).toInt(), it.size)) }
+        val P = listOf(s("1770", 0, .5, 6.0), s("6318", 0, .5, 6.0), s("1770", 1, .5, 4.5), s("6318", 1, 1.5, 1.5), s("1770", 1, 5.0, 4.5)); var k = 0; val mots = ArrayList<Mot>(); val vrai = ArrayList<Int>()
+        P.forEachIndexed { i, x -> var q = k / 16000.0 + .1; while (q < (k + x.size) / 16000.0 - .2) { mots += Mot("mot", q, q + .25); vrai += i; q += .3 }; if (i < 2) mots[mots.size - 1] = Mot("mot.", mots.last().t, mots.last().f); for (j in x.indices step 800) { val c = x.copyOfRange(j, minOf(j + 800, x.size)); t.ajouter(c, c.size); while (v.avancer(t)); }; k += x.size }
+        t.ajouter(ShortArray(24000), 24000); while (v.avancer(t)); val r = v.attribuer(mots); println("interruption " + r.joinToString("") + " / " + vrai.joinToString(""))
+        val a = r[5]; val b = r.indices.filter { vrai[it] == 3 }; assertTrue(b.count { r[it] != a } >= b.size - 2); val c = r.indices.filter { vrai[it] == 2 || vrai[it] == 4 }; assertTrue(c.count { r[it] == a } >= c.size - 2)
+    }
     /** Enregistrée sur un livre, reconnue sur un autre ; une inconnue reste sans nom. */
     @Test fun reconnue() {
         org.junit.Assume.assumeTrue(File("/home/claude/mls/w").exists())

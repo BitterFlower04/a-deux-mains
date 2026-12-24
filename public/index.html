@@ -224,7 +224,7 @@ function remplir(p,t){
   for(const x of t.split(/([\p{L}]+(?:[-'’][\p{L}]+)*)/u)){
     const n=nettoyer(x);
     if(/^\p{L}/u.test(x)&&utile(n)){const b=el('button','mot',x);b.onclick=()=>ouvrir(base(n));p.append(b)}
-    else p.append(x);
+    else{const c=x.match(/^[^\s\p{L}]+/u)?.[0],b=p.lastElementChild;if(c&&b&&b===p.lastChild&&b.className==='mot'){const s=el('span');s.style.whiteSpace='nowrap';b.replaceWith(s);s.append(b,c);p.append(x.slice(c.length))}else p.append(x)}
   }
 }
 const enBas=()=>{fil.scrollTop=fil.scrollHeight};
@@ -400,7 +400,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
 });
 accueil();etat();
 </script>
-<script type="module" src="ecoute.js?v=12"></script>
+<script type="module" src="ecoute.js?v=13"></script>
 <script type="module" src="dico.js?v=3"></script>
 <script type="module" src="signer.js?v=3"></script>
 </body>

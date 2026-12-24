@@ -148,11 +148,20 @@ final class Voix {
         avec {
             var v = mots.map { qui($0.t, $0.f + 0.25) }; if v.isEmpty { return v }
             for i in v.indices.dropFirst() where v[i] == nil { v[i] = v[i - 1] }; for i in v.indices.dropLast().reversed() where v[i] == nil { v[i] = v[i + 1] }
+            // Interruption : quelques mots d'une autre voix, encadrés par la même personne et confirmés par au moins deux mesures. Le lissage ne doit pas les effacer.
+            var garde = Set<Int>(), d = 1
+            while d < v.count - 1 {
+                var f = d; while f + 1 < v.count, v[f + 1] == v[d] { f += 1 }
+                if let x = v[d], x != v[d - 1], f < v.count - 1, v[f + 1] == v[d - 1], f - d < 12 {
+                    let t0 = mots[d].t - 0.4, t1 = mots[f].f + 0.4; if points.filter({ $0.v == x && $0.t > t0 && $0.t < t1 }).count >= 2 { garde.formUnion(d...f) }
+                }
+                d = f + 1
+            }
             var a = 0
             for i in mots.indices where ".!?…".contains(mots[i].m.last ?? " ") || i == mots.count - 1 || mots[i + 1].t - mots[i].f > 0.9 {
-                var c = [Int: Int](); for j in a...i { if let x = v[j] { c[x, default: 0] += 1 } }
-                if let m = c.max(by: { $0.value < $1.value }), Double(m.value) >= 0.7 * Double(i + 1 - a) { for j in a...i { v[j] = m.key } }
-                else if i - a >= 2 { for j in a + 1..<i where v[j - 1] == v[j + 1] { v[j] = v[j - 1] } }
+                let g = (a...i).filter { !garde.contains($0) }; var c = [Int: Int](); for j in g { if let x = v[j] { c[x, default: 0] += 1 } }
+                if let m = c.max(by: { $0.value < $1.value }), Double(m.value) >= 0.7 * Double(g.count) { for j in g { v[j] = m.key } }
+                else if i - a >= 2 { for j in a + 1..<i where !garde.contains(j) && v[j - 1] == v[j + 1] { v[j] = v[j - 1] } }
                 a = i + 1
             }
             return v

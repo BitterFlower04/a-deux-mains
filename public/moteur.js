@@ -162,6 +162,7 @@ export class Voix {
     const q = this.profils.map(p => [this.proche(l.c, p), p.id]).sort((x, y) => y[0] - x[0]);
     if (q.length && q[0][0] >= (l.n < 8 ? .6 : .55) && q[0][0] - (q[1]?.[0] ?? 0) >= .07) { l.profil = q[0][1]; this.connue(k, l.profil); }
   }
+  mesures(v, a, b) { let n = 0; for (let i = this.points.length - 1; i >= 0 && this.points[i].t > a - .4; i--) if (this.points[i].v === v && this.points[i].t < b + .4) n++; return n; }
   proche(c, p) { return p ? Math.max(...p.es.map(e => this.cos(c, e))) : 0; }
   enregistrees(l) { this.profils = l.map(p => ({id: p.id, es: p.es.map(unite)})); this.locs.forEach((x, k) => { if (x.profil && x.profil !== '!' && !l.some(p => p.id === x.profil)) x.profil = null; this.identifier(k); }); }
   cos(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
@@ -178,7 +179,10 @@ export function resumer(f) {
 /** Attribue une voix à chaque mot, puis lisse : un changement se fait de préférence en fin de phrase. */
 export function attribuer(mots, voix) {
   const v = mots.map(m => voix.qui(m.t, m.f + .25)); for (let i = 1; i < v.length; i++) v[i] ??= v[i - 1]; for (let i = v.length - 2; i >= 0; i--) v[i] ??= v[i + 1];
+  // Interruption : quelques mots d'une autre voix, encadrés par la même personne et confirmés par au moins deux mesures. Le lissage ne doit pas les effacer.
+  const garde = new Set(); for (let i = 1; i < v.length - 1;) { let j = i; while (j + 1 < v.length && v[j + 1] === v[i]) j++;
+    if (v[i] !== null && v[i] !== v[i - 1] && j < v.length - 1 && v[j + 1] === v[i - 1] && j - i < 12 && voix.mesures(v[i], mots[i].t, mots[j].f) >= 2) for (let k = i; k <= j; k++) garde.add(k); i = j + 1; }
   const g = []; let a = 0; for (let i = 0; i < mots.length; i++) if (/[.!?…]$/.test(mots[i].m) || i === mots.length - 1 || mots[i + 1].t - mots[i].f > .7) { g.push([a, i + 1]); a = i + 1; }
-  for (const [x, y] of g) { const c = {}; for (let i = x; i < y; i++) if (v[i] !== null) c[v[i]] = (c[v[i]] || 0) + 1; const o = Object.entries(c).sort((p, q) => q[1] - p[1]); if (o.length && o[0][1] >= .7 * (y - x)) for (let i = x; i < y; i++) v[i] = +o[0][0]; else for (let i = x + 1; i < y - 1; i++) if (v[i - 1] === v[i + 1]) v[i] = v[i - 1]; }
+  for (const [x, y] of g) { const c = {}; let n = 0; for (let i = x; i < y; i++) if (!garde.has(i)) n++; for (let i = x; i < y; i++) if (v[i] !== null && !garde.has(i)) c[v[i]] = (c[v[i]] || 0) + 1; const o = Object.entries(c).sort((p, q) => q[1] - p[1]); if (o.length && o[0][1] >= .7 * n) { for (let i = x; i < y; i++) if (!garde.has(i)) v[i] = +o[0][0]; } else for (let i = x + 1; i < y - 1; i++) if (!garde.has(i) && v[i - 1] === v[i + 1]) v[i] = v[i - 1]; }
   return v;
 }

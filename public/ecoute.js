@@ -1,3 +1,4 @@
+import {interruptions} from './coupures.js?v=1';
 /* Écoute continue sur l'appareil : un seul micro, sans coupure, une couleur par voix. */
 const ORT = window.ADM_ORT || 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/', CACHE = 'adm-modeles-1';
 const COULEURS = ['#FFDD3C', '#7CE3FF', '#8DF0A6', '#FFB0D8', '#FFB077', '#CBB8FF'];
@@ -6,9 +7,10 @@ document.head.append(Object.assign(el('style'), {textContent: `
 #fil .qui{display:flex;align-items:center;min-height:44px;margin-bottom:4px;padding:0;font-size:17px;font-weight:700;color:var(--c);line-height:1.2}
 #fil .qui i{font-style:normal;margin-left:10px;padding:6px 12px;border:1.5px solid var(--c);border-radius:16px;font-size:15px}
 #fil .qui::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--c);margin-right:8px}
+#fil .coupe{color:var(--c);font:inherit;font-size:.7em;font-weight:700;line-height:1.3;min-height:32px;min-width:44px;padding:2px 10px;border:1.5px solid var(--c);border-radius:16px;text-align:left;vertical-align:middle;opacity:.85}
 #fil .suite{margin-top:-.25em}
 #progres{height:8px;border-radius:4px;background:#CBD5EA;margin-top:10px;overflow:hidden}#progres i{display:block;height:100%;width:0;background:var(--bleu)}
-#q-g{display:flex;gap:12px;align-items:flex-start;margin:16px 0}#q-g[hidden]{display:none}#q-g input{width:24px;height:24px;flex:none;margin:0}#q-g small{display:block;font-size:15px;color:var(--doux);margin-top:2px}
+.regle,#q-g{display:flex;gap:12px;align-items:flex-start;margin:16px 0}#q-g[hidden]{display:none}.regle input,#q-g input{width:24px;height:24px;flex:none;margin:0}.regle small,#q-g small{display:block;font-size:15px;color:var(--doux);margin-top:2px}
 .voix-r{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--trait);font-weight:700}.voix-r span{overflow-wrap:anywhere}.voix-r button{min-height:44px;padding:0 4px;color:var(--rouge);font-weight:600}#voix-a{margin-top:14px}
 #a-p{height:8px;border-radius:4px;background:#CBD5EA;margin-top:14px;overflow:hidden}#a-p i{display:block;height:100%;width:0;background:var(--bleu);transition:width .3s}#a-l{margin:16px 0 0;font-size:21px;line-height:1.45}#a-f .btn{margin-top:16px}
 nav button.direct{position:relative}nav button.direct::after{content:"";position:absolute;top:8px;left:calc(50% + 12px);width:10px;height:10px;border-radius:50%;background:var(--rouge)}
@@ -22,7 +24,7 @@ const enCache = async () => { try { const c = await caches.open(CACHE); return !
 function preparer() {
   if (w) return attente; etape = 'charge';
   return attente = new Promise((ok, ko) => {
-    w = new Worker('ecouteur.js?v=8', {type: 'module'});
+    w = new Worker('ecouteur.js?v=9', {type: 'module'});
     w.onerror = e => { echec(e.message); ko(e); };
     w.onmessage = ({data: d}) => {
       if (d.type === 'progres') { const i = $('#progres i'); if (i) i.style.width = Math.round(d.p * 100) + '%'; $('#offre-t').textContent = `Téléchargement : ${Math.round(d.p * 100)} %`; }
@@ -77,21 +79,32 @@ const nomDe = v => noms[v] || `Voix ${v + 1}`;
 function phrase(d) {
   let b = blocs.get(d.id); if (!b) { b = {z: el('div')}; blocs.set(d.id, b); fil.querySelector('.vide')?.remove(); fil.append(b.z); if (blocs.size > 400) blocs.delete(blocs.keys().next().value); }
   const bas = fil.scrollHeight - fil.scrollTop - fil.clientHeight < 90;
-  b.mots = d.mots; b.fini = d.fini; peindre(b); for (let s = b.z.nextElementSibling; s; s = s.nextElementSibling) { const o = [...blocs.values()].find(x => x.z === s); if (o) { peindre(o); break; } }
+  b.mots = d.mots; b.fini = d.fini; coupures(b); peindre(b); for (let s = b.z.nextElementSibling; s; s = s.nextElementSibling) { const o = [...blocs.values()].find(x => x.z === s); if (o) { peindre(o); break; } }
   if (d.fini && !b.vu) { b.vu = true; for (const [m] of d.mots) { const n = nettoyer(m.replace(/[^\p{L}'’-]/gu, '')); if (n && utile(n)) recents.push(base(n)); } if (recents.length > 300) recents.splice(0, 150); }
   if (bas) enBas();
 }
+/* Interruptions : cachées derrière un petit repère, dans la phrase de la personne interrompue. On touche le repère pour les lire. */
+let ignorer = lire('coupures', true); const ouvertes = new Set();
+function coupures(sauf) {
+  const l = [...blocs.values()].filter(b => b.z.isConnected).slice(-8), r = ignorer ? interruptions(l, voixDe) : l.map(() => null);
+  l.forEach((b, i) => { const c = r[i]?.some(x => x !== null) ? r[i] : null, s = JSON.stringify(c); if (s !== (b.sc || 'null')) { b.cache = c; b.sc = s; if (b !== sauf) peindre(b); } });
+}
+function repere(b, k, v, t) {
+  const cle = [...blocs].find(x => x[1] === b)?.[0] + ':' + k, q = el('button', 'coupe'); q.style.setProperty('--c', COULEURS[v % COULEURS.length]);
+  const voir = () => { const o = ouvertes.has(cle); q.textContent = o ? `${nomDe(v)} : ${t}` : '···'; q.setAttribute('aria-expanded', o); q.setAttribute('aria-label', o ? `Interruption de ${nomDe(v)} : ${t}. Cacher` : `${nomDe(v)} a interrompu. Afficher`); };
+  q.onclick = () => { ouvertes.has(cle) ? ouvertes.delete(cle) : ouvertes.add(cle); voir(); }; voir(); return q;
+}
 function peindre(b) {
-  const g = []; for (const [m, v0] of b.mots) { const v = voixDe(v0); if (!g.length || g.at(-1).v !== v) g.push({v, t: m}); else g.at(-1).t += ' ' + m; }
+  const g = []; b.mots.forEach(([m, v0], k) => { const h = b.cache?.[k] ?? null, w = voixDe(v0), v = h ?? w; if (!g.length || g.at(-1).v !== v) g.push({v, l: []}); const l = g.at(-1).l, d = l.at(-1); if (d && d.h === (h !== null) && (h === null || d.v === w)) d.t += ' ' + m; else l.push({h: h !== null, v: w, t: m, k}); });
   const p0 = b.z.previousElementSibling, prec = p0?.lastElementChild?.dataset?.v;
   b.z.replaceChildren(...g.flatMap((x, i) => {
     const p = el('p', 'loc' + (b.fini ? '' : ' cours')); p.dataset.v = x.v ?? ''; p.style.setProperty('--c', x.v === null ? COULEURS[0] : COULEURS[x.v % COULEURS.length]);
-    remplir(p, x.t);
+    for (const d of x.l) { if (d.h) p.append(repere(b, d.k, d.v, d.t), ' '); else { const s = el('span'); remplir(s, d.t); p.append(s, ' '); } }
     if (x.v !== null && (i || prec !== String(x.v))) { const q = el('button', 'qui', nomDe(x.v)); q.setAttribute('aria-label', nomDe(x.v) + ', donner un nom'); if (!noms[x.v]) q.append(el('i', '', 'Nommer')); q.onclick = () => nommer(x.v); p.prepend(q); } else p.classList.add('suite');
     return [p];
   }));
 }
-const repeindre = () => blocs.forEach(b => b.z.isConnected && peindre(b));
+const repeindre = () => { coupures(); blocs.forEach(b => b.z.isConnected && peindre(b)); };
 
 const boite = el('dialog'); boite.id = 'qui'; boite.setAttribute('aria-labelledby', 'q-t');
 boite.innerHTML = `<div class="tete"><h2 id="q-t">Qui parle ?</h2><button id="q-x" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><form id="q-f"><label class="champ" for="q-n">Prénom</label><input id="q-n" class="saisie" maxlength="24" autocomplete="off"><label id="q-g"><input type="checkbox" id="q-r"><span>Reconnaître cette voix les prochaines fois<small>Demandez-lui son accord. L’empreinte de sa voix reste sur cet appareil.</small></span></label><button class="btn">Enregistrer</button></form><button class="btn clair" id="q-s" hidden></button><div id="q-m"><p class="champ" style="font-weight:700;margin-top:18px">C’est la même personne que</p><div class="choix"></div></div>`;
@@ -200,7 +213,7 @@ window.ecouteLocale = {
     return true;
   },
   arreter() { if (!actif) return; actif = false; if (natif) { natif.arreter(); $('nav [data-vue=parler]').classList.remove('direct'); setTimeout(moisson, 300); return; } essai++; flux?.getTracks().forEach(t => t.stop()); flux = null; noeud?.disconnect(); noeud = null; ctx?.close().catch(() => {}); ctx = null; w?.postMessage({type: 'fin'}); $('nav [data-vue=parler]').classList.remove('direct'); },
-  effacer() { blocs.clear(); noms = {}; meme = {}; perso = {}; auto = {}; garder = {}; envoyerMots(); natif?.oublier(); w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
+  effacer() { blocs.clear(); ouvertes.clear(); noms = {}; meme = {}; perso = {}; auto = {}; garder = {}; envoyerMots(); natif?.oublier(); w && etape === 'pret' && w.postMessage({type: 'debut', oubli: true}); }
 };
 function creer() { try { return new AudioContext({sampleRate: 16000}); } catch { return new AudioContext(); } } // créé pendant le toucher, exigé par l'iPhone
 async function demarrer() {
@@ -219,3 +232,5 @@ $('#lexique').oninput = () => { ecrire('lexique', $('#lexique').value); envoyerM
 let connu = false; enCache().then(c => { connu = c; });
 
 listeVoix();
+const blocCoupe = el('div'); blocCoupe.style.marginTop = '36px'; blocCoupe.innerHTML = `<h1>Interruptions</h1><label class="regle"><input type="checkbox" id="coupe-o"><span>Ignorer les interruptions courtes<small>Quand quelqu’un coupe la parole pour quelques mots, la phrase continue sans lui. Touchez ··· pour lire ce qu’il a dit. Les alertes comme « attention » restent toujours affichées.</small></span></label>`;
+blocVoix.after(blocCoupe); $('#coupe-o').checked = ignorer; $('#coupe-o').onchange = e => { ignorer = e.target.checked; ecrire('coupures', ignorer); repeindre(); };

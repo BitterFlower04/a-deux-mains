@@ -1,5 +1,5 @@
 /* Travailleur d'écoute : reçoit le son, renvoie les phrases avec la voix de chaque mot. */
-import {Trames, Transcripteur, Voix, attribuer, empreinte, resumer} from './moteur.js?v=8';
+import {Trames, Transcripteur, Voix, attribuer, empreinte, resumer} from './moteur.js?v=9';
 const CACHE = 'adm-modeles-1', F = {enc: ['modeles/fr-encoder.onnx', 70092599], dec: ['modeles/fr-decoder.onnx', 617488], joi: ['modeles/fr-joiner.onnx', 336817], tok: ['modeles/fr-tokens.txt', 5415], voix: ['modeles/voix.onnx', 29281675]};
 let ort, M = null, tr, tx, vx, file = [], occupe = false, recu = 0, id = 0, avant = [], decal = 0, voixActive = true, finir = null, envoi = '', lexique = [], vus = [], prochain = 0, coutBloc = 0, coutVu = 0, profils = [], retenir = new Set(), apprend = false, vieux = null;
 const total = Object.values(F).reduce((a, f) => a + f[1], 0);
@@ -29,12 +29,12 @@ function apprentissage() {
 }
 const surVoix = () => { for (const v of retenir) { const l = vx?.locs[v]; if (l?.n >= 20) { retenir.delete(v); postMessage({type: 'empreinte', v, e: Array.from(l.c, x => Math.round(x * 1e4)), net: 1}); } } };
 function publier(fini) {
-  const w = fini ? tx.mots : vus, v = attribuer(w, vx), l = w.map((m, i) => [m.m, v[i]]), cle = id + JSON.stringify(l) + fini;
+  const w = fini ? tx.mots : vus, v = attribuer(w, vx), l = w.map((m, i) => [m.m, v[i], +m.t.toFixed(2), +m.f.toFixed(2)]), cle = id + JSON.stringify(l) + fini;
   if (l.length && cle !== envoi) { envoi = cle; postMessage({type: 'phrase', id, mots: l, fini}); }
   if (fini && l.length) { avant.push({id, mots: tx.mots, cle: JSON.stringify(v)}); if (avant.length > 3) avant.shift(); id++; tx.phrase(); }
   if (fini) vus = [];
 }
-function revoir() { for (const p of avant) { const v = attribuer(p.mots, vx), c = JSON.stringify(v); if (c !== p.cle) { p.cle = c; postMessage({type: 'phrase', id: p.id, mots: p.mots.map((m, i) => [m.m, v[i]]), fini: true}); } } }
+function revoir() { for (const p of avant) { const v = attribuer(p.mots, vx), c = JSON.stringify(v); if (c !== p.cle) { p.cle = c; postMessage({type: 'phrase', id: p.id, mots: p.mots.map((m, i) => [m.m, v[i], +m.t.toFixed(2), +m.f.toFixed(2)]), fini: true}); } } }
 async function tourner() {
   if (occupe || !M) return; occupe = true;
   try {

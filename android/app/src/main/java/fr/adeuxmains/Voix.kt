@@ -174,10 +174,17 @@ class Voix(private val calc: (Trames, Long, Int) -> FloatArray) {
     @Synchronized fun attribuer(mots: List<Mot>): List<Int?> {
         val v = mots.map { qui(it.t, it.f + .25) }.toMutableList()
         for (i in 1 until v.size) v[i] = v[i] ?: v[i - 1]; for (i in v.size - 2 downTo 0) v[i] = v[i] ?: v[i + 1]
+        // Interruption : quelques mots d'une autre voix, encadrés par la même personne et confirmés par au moins deux mesures. Le lissage ne doit pas les effacer.
+        val garde = HashSet<Int>(); var d = 1
+        while (d < v.size - 1) {
+            var f = d; while (f + 1 < v.size && v[f + 1] == v[d]) f++
+            if (v[d] != null && v[d] != v[d - 1] && f < v.size - 1 && v[f + 1] == v[d - 1] && f - d < 12 && points.count { it.v == v[d] && it.t > mots[d].t - .4 && it.t < mots[f].f + .4 } >= 2) for (k in d..f) garde += k
+            d = f + 1
+        }
         var a = 0
         for (i in mots.indices) if (mots[i].m.last() in ".!?…" || i == mots.size - 1 || mots[i + 1].t - mots[i].f > .9) {
-            val g = a..i; val c = g.mapNotNull { v[it] }.groupingBy { it }.eachCount().maxByOrNull { it.value }
-            if (c != null && c.value >= .7 * (i + 1 - a)) for (j in g) v[j] = c.key else for (j in a + 1 until i) if (v[j - 1] == v[j + 1]) v[j] = v[j - 1]
+            val g = (a..i).filter { it !in garde }; val c = g.mapNotNull { v[it] }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+            if (c != null && c.value >= .7 * g.size) for (j in g) v[j] = c.key else for (j in a + 1 until i) if (j !in garde && v[j - 1] == v[j + 1]) v[j] = v[j - 1]
             a = i + 1
         }
         return v

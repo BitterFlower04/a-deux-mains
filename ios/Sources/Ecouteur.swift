@@ -183,7 +183,7 @@ final class Ecouteur {
         if fini { dernieres.append((id, m, v)); if dernieres.count > 4 { dernieres.removeFirst() }; id += 1; vus = []; texte = [] } else { texte = m }
     }
     private func attribuer(_ m: [Mot]) -> [Int?] { let d = decalage; return voix?.attribuer(m.map { Mot(m: $0.m, t: $0.t - d, f: $0.f - d) }) ?? m.map { _ in nil } }
-    private func envoyer(_ i: Int, _ m: [Mot], _ v: [Int?], _ fini: Bool) { dire(["type": "phrase", "id": i, "mots": zip(m, v).map { [$0.m, $1.map { $0 as Any } ?? NSNull()] as [Any] }, "fini": fini]) }
+    private func envoyer(_ i: Int, _ m: [Mot], _ v: [Int?], _ fini: Bool) { dire(["type": "phrase", "id": i, "mots": zip(m, v).map { [$0.m, $1.map { $0 as Any } ?? NSNull(), $0.t, $0.f] as [Any] }, "fini": fini]) }
     private func revoir() { // une voix reconnue après coup recolore les phrases récentes
         guard actif else { return }; if !texte.isEmpty { envoyer(id, texte, attribuer(texte), false) }
         for i in dernieres.indices { let v = attribuer(dernieres[i].mots); if v != dernieres[i].cle { dernieres[i].cle = v; envoyer(dernieres[i].id, dernieres[i].mots, v, true) } }
