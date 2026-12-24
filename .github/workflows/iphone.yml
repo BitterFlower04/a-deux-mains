@@ -6,7 +6,7 @@ permissions: {contents: write}
 concurrency: {group: iphone, cancel-in-progress: true}
 jobs:
   fabriquer:
-    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27]}}
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, xcode-27, macos-15]}}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 40
     steps:
