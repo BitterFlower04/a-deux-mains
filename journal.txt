@@ -1,0 +1,91 @@
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+Xcode 26.3
+Build version 17C529
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest xcodegen (2.49.1)
+[32m==>[0m [1mFetching downloads for: [32mxcodegen[39m[0m
+✔︎ Bottle xcodegen (2.49.1)
+[34m==>[0m [1mPouring xcodegen--2.49.1.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/xcodegen/2.49.1: 38 files, 9.8MB
+ort.zip: OK
+/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/install_name_tool: warning: changes being made to the file will invalidate the code signature in: Vendeur/mac/libonnxruntime.dylib
+Vendeur/mac/libonnxruntime.dylib: replacing existing signature
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/a-deux-mains/a-deux-mains/ios/ADeuxMains.xcodeproj
+== essai Mac
+2026-12-24 13:18:39.757 xcodebuild[1374:6697] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+** BUILD SUCCEEDED **
+T0 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942 -15.942
+T150 -8.629 -7.627 -4.031 -3.613 -3.671 -4.686 -4.452 -2.115 -7.456 -8.312 -9.724 -7.376 -7.047 -7.332 -7.085 -7.885 -7.810 -7.449
+E100 0.006 -0.052 0.002 -0.013 -0.031 -0.107 -0.033 0.010 0.143 -0.016 ms 30.227065086364746
+E400 -0.026 -0.037 -0.058 -0.000 -0.002 -0.026 0.024 0.007 0.085 -0.024
+profil lea 30 fenêtres, netteté 1.0
+profil paul 30 fenêtres, netteté 1.0
+voix 3 [1: "paul", 0: "lea"]
+chronologie lllllllllllpppppppppppppp???????????????llpllllllllllllllll
+VOIX OK
+macOS trop ancien
+macOS trop ancien
+FIN
+code 0
+essai fini
+== iPhone
+2026-12-24 13:19:07.954 xcodebuild[2717:10895] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+** BUILD SUCCEEDED **
+total 77552
+drwxr-xr-x   4 runner  staff       128 Dec 24 13:19 .
+drwxr-xr-x  11 runner  staff       352 Dec 24 13:18 ..
+-rw-r--r--   1 runner  staff  38742602 Dec 24 13:19 a-deux-mains.ipa
+-rw-r--r--   1 runner  staff      1849 Dec 24 13:19 journal.txt
+Payload
+Payload/ADeuxMains.app
+Payload/ADeuxMains.app/ADeuxMains
+Payload/ADeuxMains.app/AppIcon60x60@2x.png
+Payload/ADeuxMains.app/Assets.car
+Payload/ADeuxMains.app/AppIcon76x76@2x~ipad.png
+Payload/ADeuxMains.app/voix.onnx
+Payload/ADeuxMains.app/site
+Payload/ADeuxMains.app/site/ecouteur.js
+Payload/ADeuxMains.app/site/index.html
+Payload/ADeuxMains.app/site/moteur.js
+Payload/ADeuxMains.app/site/icone-512.png
+Payload/ADeuxMains.app/site/dico.js
+Payload/ADeuxMains.app/site/signer.js
+Payload/ADeuxMains.app/site/coupures.js
+Payload/ADeuxMains.app/site/icone-180.png
+Payload/ADeuxMains.app/site/ecoute.js
+Payload/ADeuxMains.app/site/manifest.webmanifest
+Payload/ADeuxMains.app/site/lsf
+Payload/ADeuxMains.app/site/icone-192.png
+Payload/ADeuxMains.app/Info.plist
+Payload/ADeuxMains.app/PkgInfo
+== simulateur
+2026-12-24 13:19:29.414 xcodebuild[3127:12186] [MT] IDERunDestination: Supported platforms for the buildables in the current scheme is empty.
+** BUILD SUCCEEDED **
+
+parler-1 13:21:54 vivant: 1
+parler-2 13:22:09 vivant: 1
+parler-3 13:22:24 vivant: 1
+ecoute-1 13:22:40 vivant: 1
+ecoute-2 13:22:57 vivant: 1
+ecoute-3 13:23:15 vivant: 1
+plus-1 13:23:28 vivant: 1
+plus-2 13:23:41 vivant: 1
+plus-3 13:23:55 vivant: 1
+signer-1 13:24:08 vivant: 1
+signer-2 13:24:23 vivant: 1
+signer-3 13:24:36 vivant: 1
+PLANTAGE /Users/runner/Library/Logs/DiagnosticReports/TypeToSiriWidgetExtension-2026-12-24-132149.ips
+==> ../sortie/ecoute.txt <==
+ecoute 1.6 s  demande APPAREIL
+ecoute 2.1 s  iOS antérieur à 26 : dictée classique
+fr.adeuxmains.app: 8084
+==> ../sortie/parler.txt <==
+fr.adeuxmains.app: 5913
+==> ../sortie/plus.txt <==
+fr.adeuxmains.app: 11140
+==> ../sortie/signer.txt <==
